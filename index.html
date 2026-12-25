@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
+<!-- With this line the browser itself refuses to load or send anything beyond this page's own files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Camera heart rate</title>
+<meta name="description" content="Your heart rate from your camera, worked out inside your browser. Your video stays on your device.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="src/language.js"></script>
+<script type="module" src="src/page.js"></script>
+</head>
+<body>
+
+<header>
+  <strong>
+    <span class="en">Camera heart rate</span>
+    <span class="pl">Tętno z&nbsp;kamery</span>
+  </strong>
+  <button id="language" type="button">
+    <span class="en" lang="pl">Polski</span>
+    <span class="pl" lang="en">English</span>
+  </button>
+</header>
+
+<!-- data-show lists the phases in which a part is shown: start, asking, heart-rate, breathing, done, problem. -->
+<main data-phase="start">
+  <figure class="picture">
+    <video muted playsinline></video>
+    <!-- Before and after a reading, a drawing stands in for the camera. It is nobody in particular. -->
+    <svg class="drawing" data-show="start asking done problem" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path fill="#ead9cf" d="M0 0H640V480H0Z"/>
+      <path fill="#f5e9e1" d="M0 0H286L132 480H0Z"/>
+      <path fill="#dcc4b8" d="M500 58H598V184H500Z"/>
+      <path fill="#cfae9f" d="M512 70H586V172H512Z"/>
+      <path fill="#b98f7f" d="M512 150L540 118L558 138L570 126L586 146V172H512Z"/>
+      <g class="chest">
+        <path fill="#2b5d73" d="M88 480C96 410 146 384 236 360C264 352 278 342 284 322H356C362 342 376 352 404 360C494 384 544 410 552 480Z"/>
+        <path fill="#1f485b" d="M336 322H356C362 342 376 352 404 360C494 384 544 410 552 480H420C412 424 384 382 336 366Z"/>
+      </g>
+      <path fill="#b87558" d="M284 262H356V326C356 352 340 364 320 364C300 364 284 352 284 326Z"/>
+      <path fill="#cd8a6a" d="M284 268H308V360C292 354 284 342 284 326Z"/>
+      <path class="chest" fill="#37738c" d="M258 352C276 392 364 392 382 352L364 336C352 368 288 368 276 336Z"/>
+      <ellipse fill="#d99a7b" cx="241" cy="204" rx="12" ry="23"/>
+      <ellipse fill="#b87558" cx="399" cy="204" rx="12" ry="23"/>
+      <path fill="#dd9f80" d="M320 92C374 92 402 128 400 186C399 248 366 302 320 302C274 302 241 248 240 186C238 128 266 92 320 92Z"/>
+      <path fill="#c58365" d="M348 94C402 104 403 150 400 190C398 248 366 302 320 302C354 282 374 240 372 190C371 150 364 118 348 94Z"/>
+      <path class="flush" fill="#d8121f" d="M320 92C374 92 402 128 400 186C399 248 366 302 320 302C274 302 241 248 240 186C238 128 266 92 320 92Z"/>
+      <path fill="#3a2521" d="M234 186C222 112 258 62 328 62C398 62 420 114 406 186C402 164 394 148 382 138C352 148 300 144 270 122C252 138 240 158 234 186Z"/>
+      <path fill="#60403a" d="M262 104C286 78 322 72 354 80C318 84 288 92 262 104Z"/>
+      <g fill="none" stroke-linecap="round">
+        <path stroke="#3a2521" stroke-width="6" d="M272 172q18-11 37-3M333 169q19-8 37 3"/>
+        <path stroke="#b06d53" stroke-width="5" d="M322 194C318 214 312 226 314 232C318 238 328 238 332 234"/>
+        <path stroke="#96443f" stroke-width="6" d="M299 262C312 270 330 270 343 261"/>
+      </g>
+      <ellipse fill="#2a1a17" cx="292" cy="193" rx="6" ry="7"/>
+      <ellipse fill="#2a1a17" cx="350" cy="193" rx="6" ry="7"/>
+    </svg>
+    <div class="face"></div>
+    <div class="torso"></div>
+  </figure>
+
+  <section class="intro" data-show="start asking problem">
+    <div data-show="start asking">
+      <h1>
+        <span class="en">Your face shows your pulse</span>
+        <span class="pl">Twój puls widać na twarzy</span>
+      </h1>
+      <p class="en">Each heartbeat changes your skin colour a little. A&nbsp;small neural network reads it from your camera.</p>
+      <p class="pl">Z&nbsp;każdym uderzeniem serca skóra lekko zmienia kolor. Mała sieć neuronowa odczytuje to z&nbsp;kamery.</p>
+      <p class="en">Your video stays on this device and is never saved.</p>
+      <p class="pl">Obraz z&nbsp;kamery zostaje na tym urządzeniu i&nbsp;nie jest zapisywany.</p>
+    </div>
+    <div data-show="problem" role="alert" hidden>
+      <div data-problem="blocked" hidden>
+        <h2>
+          <span class="en">The camera is blocked</span>
+          <span class="pl">Kamera jest zablokowana</span>
+        </h2>
+        <p class="en">Use the icon beside the web address to allow it, then try again.</p>
+        <p class="pl">Zezwól na nią (ikona obok adresu strony) i&nbsp;spróbuj ponownie.</p>
+      </div>
+      <div data-problem="missing" hidden>
+        <h2>
+          <span class="en">No camera found</span>
+          <span class="pl">Nie znaleziono kamery</span>
+        </h2>
+        <p class="en">Connect one, or open this page on a phone or laptop that has one.</p>
+        <p class="pl">Podłącz ją albo otwórz tę stronę na telefonie lub laptopie z&nbsp;kamerą.</p>
+      </div>
+      <div data-problem="busy" hidden>
+        <h2>
+          <span class="en">The camera is busy</span>
+          <span class="pl">Kamera jest zajęta</span>
+        </h2>
+        <p class="en">Another program may be using it. Close that program and try again.</p>
+        <p class="pl">Być może używa jej inny program. Zamknij go i&nbsp;spróbuj ponownie.</p>
+      </div>
+      <div data-problem="unsupported" hidden>
+        <h2>
+          <span class="en">This browser can't open the camera</span>
+          <span class="pl">Ta przeglądarka nie włączy kamery</span>
+        </h2>
+        <p class="en">Open this page in Chrome or Edge.</p>
+        <p class="pl">Otwórz tę stronę w&nbsp;Chrome albo Edge.</p>
+      </div>
+      <div data-problem="lost" hidden>
+        <h2>
+          <span class="en">The camera stopped</span>
+          <span class="pl">Kamera przestała działać</span>
+        </h2>
+        <p class="en">It was unplugged or switched off. Check it and try again.</p>
+        <p class="pl">Została odłączona lub wyłączona. Sprawdź ją i&nbsp;spróbuj ponownie.</p>
+      </div>
+      <div data-problem="left" hidden>
+        <h2>
+          <span class="en">The reading stopped</span>
+          <span class="pl">Pomiar przerwany</span>
+        </h2>
+        <p class="en">The camera turns off when you leave this page. Stay here for the whole minute.</p>
+        <p class="pl">Kamera wyłącza się, gdy opuszczasz tę stronę. Zostań na niej przez całą minutę.</p>
+      </div>
+    </div>
+    <button class="go" type="button" data-show="start">
+      <span class="en">Start the camera</span>
+      <span class="pl">Włącz kamerę</span>
+    </button>
+    <button class="go" type="button" data-show="asking" disabled hidden>
+      <span class="en">Waiting for the camera</span>
+      <span class="pl">Czekam na kamerę</span>
+    </button>
+    <button class="go" type="button" data-show="problem" hidden>
+      <span class="en">Try again</span>
+      <span class="pl">Spróbuj ponownie</span>
+    </button>
+  </section>
+
+  <section class="numbers" data-show="heart-rate breathing done" hidden>
+    <div class="row pulse">
+      <span class="wave"></span>
+      <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
+        <small class="en">PhysNet v3<span class="roomy">, a neural network</span></small>
+        <small class="pl">PhysNet v3<span class="roomy">, sieć neuronowa</span></small></p>
+    </div>
+    <div class="row check">
+      <span class="wave"></span>
+      <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
+        <small class="en">POS<span class="roomy">, a formula, to compare</span></small>
+        <small class="pl">POS<span class="roomy">, wzór do porównania</span></small></p>
+    </div>
+    <div class="row breath">
+      <span class="wave"></span>
+      <p><b class="none">–</b><span class="unit"><span class="en">breaths a minute</span><span class="pl">oddechów na minutę</span></span>
+        <small class="en"><span class="roomy">from your chest, </span>experimental</small>
+        <small class="pl"><span class="roomy">z&nbsp;klatki piersiowej, </span>eksperyment</small></p>
+    </div>
+  </section>
+
+
+  <section class="minute">
+    <div role="status">
+      <p data-show="start">
+        <span class="en">Heart rate in 30 seconds, breathing in 60.</span>
+        <span class="pl">Tętno po 30 sekundach, oddech po 60.</span>
+      </p>
+      <p data-show="asking" hidden>
+        <span class="en">Your browser is asking for the camera. Choose Allow.</span>
+        <span class="pl">Przeglądarka pyta o&nbsp;kamerę. Wybierz Zezwól.</span>
+      </p>
+      <p data-show="heart-rate" hidden>
+        <span class="en">Keep your face in the red square and hold still.</span>
+        <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
+      </p>
+      <p data-show="breathing" hidden>
+        <span class="en">Stay a little longer for breathing.</span>
+        <span class="pl">Jeszcze chwila, teraz oddech.</span>
+      </p>
+      <p data-show="done" hidden>
+        <span class="en">Done. The camera is off.</span>
+        <span class="pl">Gotowe. Kamera jest wyłączona.</span>
+      </p>
+      <p data-show="problem" hidden>
+        <span class="en">The camera is off.</span>
+        <span class="pl">Kamera jest wyłączona.</span>
+      </p>
+      <p class="note" data-show="heart-rate breathing done" hidden>
+        <span class="en">Nothing is measured yet: for now this page only turns the camera on and off.</span>
+        <span class="pl">Na razie bez pomiaru: strona tylko włącza i&nbsp;wyłącza kamerę.</span>
+      </p>
+    </div>
+    <div class="track" aria-hidden="true">
+      <span class="fill" data-show="heart-rate breathing done" hidden></span>
+      <span class="station first">Start</span>
+      <span class="station half"><span class="en">Heart rate</span><span class="pl">Tętno</span><span class="roomy">, 30 s</span></span>
+      <span class="station last"><span class="en">Breathing</span><span class="pl">Oddech</span><span class="roomy">, 60 s</span></span>
+    </div>
+    <button class="go quiet" id="stop" type="button" data-show="heart-rate breathing" hidden>
+      <span class="en">Stop</span>
+      <span class="pl">Zatrzymaj</span>
+    </button>
+    <button class="go" type="button" data-show="done" hidden>
+      <span class="en">Measure again</span>
+      <span class="pl">Zmierz jeszcze raz</span>
+    </button>
+  </section>
+
+  <svg class="lines" aria-hidden="true"></svg>
+</main>
+
+<section class="accuracy">
+  <h2>
+    <span class="en">How accurate is it?</span>
+    <span class="pl">Jak dokładny jest pomiar?</span>
+  </h2>
+  <p class="en"><b>0.3</b>beats a minute: the average error for 58 people filmed like those the network learned from.</p>
+  <p class="pl"><b>0,3</b>uderzenia na minutę: średni błąd u&nbsp;58 osób nagranych tak jak te, na których uczyła się sieć.</p>
+  <p class="en"><b>3.8</b>beats a minute for 54 people filmed by another laboratory.</p>
+  <p class="pl"><b>3,8</b>uderzenia na minutę u&nbsp;54 osób nagranych przez inne laboratorium.</p>
+  <p class="en"><strong>Not tested live.</strong> Both errors come from recorded video of people sitting still.</p>
+  <p class="pl"><strong>Bez testu na żywo.</strong> Oba błędy policzono na nagraniach osób siedzących nieruchomo.</p>
+  <p class="en"><strong>Weaker on darker skin.</strong> Two of 60 people got no number; both had dark skin.</p>
+  <p class="pl"><strong>Słabszy przy ciemnej skórze.</strong> Dwie z&nbsp;60 osób nie dostały wyniku, obie miały ciemną skórę.</p>
+  <p class="en"><strong>Not a medical device.</strong> Breathing is still an experiment.</p>
+  <p class="pl"><strong>To nie wyrób medyczny.</strong> Pomiar oddechu to dopiero eksperyment.</p>
+  <footer>
+    <span class="en">Code: Apache 2.0. Network: CC BY-NC-SA 4.0, no commercial use. From the</span><span class="pl">Kod: Apache 2.0. Sieć: CC BY-NC-SA 4.0, bez użytku komercyjnego. Z&nbsp;projektu</span>
+    <a href="https://github.com/MrCzaro/QualityPhys---CRVSE-Project">CRVSE</a><span class="en"> project.</span><span class="pl">.</span>
+  </footer>
+</section>
+
+</body>
+</html>

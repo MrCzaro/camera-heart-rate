@@ -1,0 +1,147 @@
+/* One line runs from the face to the number: red for the pulse, blue for breathing.
+   The page is always light, and nothing large on it changes brightness during a reading. The screen lights the
+   visitor's face, so a page that flashed with the pulse could show the camera a false one. */
+
+:root {
+  color-scheme: only light;
+  --ink: #17110f;
+  --soft: #6a615d;
+  --quiet: #b9afaa;
+  --pale: #ece6e2;
+  --pulse: #dd1c38;
+  --check: #e8667a;
+  --breath: #1560d4;
+  --edge: max(4vw, 16px);
+}
+
+*, ::before { box-sizing: border-box; min-width: 0; margin: 0; }
+[hidden] { display: none !important; }
+html[lang="en"] .pl, html[lang="pl"] .en { display: none; }
+
+body { background: #fff; color: var(--ink); font: 17px/1.5 "Segoe UI Variable Display", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2 { font-weight: 650; line-height: 1.04; letter-spacing: -.028em; text-wrap: balance; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .2em; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.go { padding: 15px 32px; border-radius: 99px; background: var(--pulse); color: #fff; font-weight: 650; white-space: nowrap; }
+.go.quiet { background: #f3efec; color: var(--ink); }
+.go:disabled { background: var(--pale); color: var(--soft); cursor: default; }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 16px var(--edge) 0; }
+header strong { font-weight: 600; }
+#language { margin-right: -14px; padding: 8px 14px; background: none; color: var(--soft); }
+#language:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+
+
+/* ---------- the picture, the words or numbers beside it, and the minute below ---------- */
+
+main {
+  position: relative;
+  display: grid;
+  grid-template: "picture side" auto "minute minute" auto / min(46%, (100dvh - 250px) * 4 / 3) 1fr;
+  padding: 14px var(--edge) 40px;
+}
+
+.picture { grid-area: picture; position: relative; aspect-ratio: 4 / 3; border-radius: 22px; background: #efe3dc; overflow: hidden; }
+.picture video, .drawing { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.picture video { transform: scaleX(-1); /* like a mirror */ }
+.flush { opacity: .1; }
+:is([data-phase="start"], [data-phase="asking"]) .flush { opacity: calc(.15 + .1 * var(--beat, 0)); }
+.face, .torso { position: absolute; border: 3px solid var(--pulse); border-radius: 14px; }
+.face { inset: 11% 26.25% 25.6%; }
+.torso { inset: 77.5% 3% 3.5%; border-color: var(--breath); }
+
+.intro { grid-area: side; align-self: center; padding-left: 88px; }
+.intro :is(h1, h2) { max-width: 12ch; font-size: clamp(36px, min(4.5vw, 9dvh), 66px); }
+.intro p { max-width: 44ch; margin-top: 16px; color: #3d3431; }
+.intro .go { margin: clamp(18px, 4dvh, 40px) 0 0 min(34%, 230px); }
+
+.numbers { grid-area: side; display: grid; grid-template-rows: 1.75fr .95fr 1.2fr; padding-left: 64px; }
+.row { display: grid; grid-template-columns: 1fr 236px; align-items: center; column-gap: 22px; }
+.wave { height: 100%; }
+.row b { display: block; margin-bottom: 10px; font-weight: 600; font-size: 46px; line-height: .8; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.row.pulse b { margin-bottom: 20px; font-size: clamp(96px, min(12.6vw, 21dvh), 190px); }
+.row.breath b { font-size: clamp(56px, 11dvh, 88px); }
+.row b.none { color: var(--quiet); }
+.row :is(.unit, small) { display: block; font-size: 15px; line-height: 1.35; }
+.unit { font-weight: 600; }
+small { color: var(--soft); }
+
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.lines * { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.lines circle { fill: #fff; }
+.lines .pulse { stroke: var(--pulse); }
+.lines .check { stroke: var(--check); stroke-width: 3; }
+.lines .breath { stroke: var(--breath); }
+.lines .gap { stroke: #fff; stroke-width: 13; }
+[data-phase="problem"] .lines .pulse { stroke: var(--quiet); }
+
+.minute { grid-area: minute; display: grid; grid-template-columns: 1fr auto; gap: 16px 40px; align-items: center; padding-top: 18px; }
+.minute [role="status"] { grid-column: 1 / -1; font-size: 19px; font-weight: 600; line-height: 1.35; }
+.minute .note { margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--soft); }
+.track { position: relative; height: 8px; margin: 0 9px 34px; border-radius: 9px; background: var(--pale); }
+.fill { position: absolute; inset: 0; background: linear-gradient(to right, var(--pulse) 50%, var(--breath) 50%); clip-path: inset(0 calc(100% - var(--seconds, 0) / 60 * 100%) 0 0 round 9px); }
+.station { position: absolute; top: 20px; font-size: 15px; color: var(--soft); white-space: nowrap; }
+.station::before { content: ""; position: absolute; top: -26px; width: 20px; height: 20px; border: 5px solid #cfc6c1; border-radius: 50%; background: #fff; }
+.station.first { left: -10px; }
+.station.half { left: 50%; translate: -50%; }
+.station.half::before { left: calc(50% - 10px); }
+.station.last { right: -10px; }
+.station.last::before { right: 0; }
+:is([data-phase="heart-rate"], [data-phase="breathing"], [data-phase="done"]) .first::before,
+:is([data-phase="breathing"], [data-phase="done"]) .half::before { border-color: var(--pulse); }
+[data-phase="done"] .last::before { border-color: var(--breath); }
+
+
+/* ---------- how accurate it is ---------- */
+
+.accuracy { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px clamp(24px, 5vw, 72px); padding: clamp(44px, 6vw, 80px) var(--edge) 40px; background: #fbe3df; }
+.accuracy h2 { max-width: 12ch; font-size: clamp(30px, 3.4vw, 46px); }
+.accuracy p { max-width: 36ch; }
+.accuracy b { display: block; margin-bottom: 16px; font-weight: 600; font-size: 64px; line-height: .8; letter-spacing: -.055em; color: var(--pulse); }
+.accuracy strong { display: block; font-size: 19px; font-weight: 650; }
+footer { grid-column: 1 / -1; font-size: 15px; }
+
+
+/* ---------- phones and other narrow pages: one column, with the line down its left side ---------- */
+
+@media (max-width: 1000px) {
+  header { padding-top: 8px; }
+  main { grid-template: "picture" "side" "minute" / 1fr; padding-top: 6px; }
+  main:has(.numbers:not([hidden])) { grid-template-areas: "picture" "minute" "side"; }
+
+  .picture, .intro, .numbers { margin-left: 44px; padding-left: 0; }
+  .picture { width: min(100% - 44px, 36dvh * 4 / 3); }
+  .intro { margin-top: 16px; }
+  .intro :is(h1, h2) { max-width: none; font-size: clamp(31px, 8.6vw, 60px); }
+  .intro p { margin-top: 10px; line-height: 1.42; }
+  .intro .go { margin: 18px 0 0 44px; }
+
+  .numbers { grid-template-rows: 112px 76px 88px; margin-top: 8px; }
+  .row { grid-template-columns: 1fr 128px; column-gap: 14px; max-width: 620px; }
+  .row b { font-size: 32px; margin-bottom: 8px; }
+  .row.pulse b { font-size: 84px; margin-bottom: 12px; }
+  .row.breath b { font-size: 56px; }
+  .row :is(.unit, small) { font-size: 13px; }
+  .lines .pulse, .lines .breath { stroke-width: 5; }
+
+  .minute { gap: 14px 16px; }
+  .minute [role="status"] { font-size: 17px; }
+  main:has(.numbers:not([hidden])) .minute { margin-left: 44px; }
+  .minute:has(#stop:not([hidden])) [role="status"] { grid-column: 1; }
+  .track { order: 1; grid-column: 1 / -1; margin-bottom: 26px; }
+  .minute .go:not(#stop) { order: 2; grid-column: 1 / -1; }
+  #stop { padding: 11px 22px; }
+
+  .accuracy { grid-template-columns: 1fr; gap: 28px; }
+  .accuracy h2 { max-width: none; }
+}
+@media (max-width: 560px) { .roomy { display: none; } }
+@media (min-width: 561px) and (max-width: 1000px) { .row { grid-template-columns: 1fr 210px; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-phase="start"], [data-phase="asking"]) .chest { animation: breathe 2s ease-in-out infinite alternate; }
+}
+@keyframes breathe { to { transform: translateY(-5px); } }

@@ -1,0 +1,98 @@
+// The camera as a visitor meets it: on when asked, off in every other case, and a plain word when there is no picture.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { button, cameraIsOn, start, visit } from "./visitor.js";
+
+test("Start shows the visitor's own picture, without sound", async t => {
+  const page = await visit(t);
+  await start(page);
+  const video = page.locator("video");
+  assert.ok(await video.evaluate(video => !video.paused && video.videoWidth === 640 && video.videoHeight === 480));
+  assert.equal(await page.locator(".drawing").isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => window.tracks.map(track => track.kind)), ["video"]);
+});
+
+test("Stop turns the camera off and goes back to the start", async t => {
+  const page = await visit(t);
+  await button(page, "Start the camera").click();
+  await button(page, "Stop").click();
+  await button(page, "Start the camera").waitFor();
+  assert.equal(await cameraIsOn(page), false);
+  assert.ok(await page.locator(".drawing").isVisible());
+});
+
+test("after a minute the camera goes off by itself, and the page says so", async t => {
+  const page = await visit(t);
+  await page.clock.install();
+  await start(page);
+  await page.clock.fastForward(29_000);
+  assert.ok(await page.getByText("hold still").isVisible());
+  await page.clock.fastForward(2_000);
+  assert.ok(await page.getByText("a little longer for breathing").isVisible());
+  assert.equal(await cameraIsOn(page), true);
+  await page.clock.fastForward(29_000);
+  await page.getByText("Done. The camera is off.").waitFor();
+  assert.equal(await cameraIsOn(page), false);
+  assert.ok(await button(page, "Measure again").isVisible());
+  await start(page);
+  assert.equal(await cameraIsOn(page), true);
+});
+
+test("leaving the page in the middle turns the camera off", async t => {
+  const page = await visit(t);
+  await start(page);
+  // What a browser does when the visitor goes to another tab or app. The test browser never does it by itself.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.getByRole("heading", { name: "The reading stopped" }).waitFor();
+  assert.equal(await cameraIsOn(page), false);
+});
+
+test("a camera unplugged in the middle: the page says so and can start again", async t => {
+  const page = await visit(t);
+  await start(page);
+  await page.evaluate(() => window.tracks[0].dispatchEvent(new Event("ended"))); // what a browser does then
+  await page.getByRole("heading", { name: "The camera stopped" }).waitFor();
+  assert.equal(await cameraIsOn(page), false);
+  assert.ok(await button(page, "Try again").isVisible());
+  await start(page);
+  assert.equal(await page.getByRole("heading", { name: "The camera stopped" }).isVisible(), false);
+});
+
+test("a visitor who refuses the camera learns how to allow it", async t => {
+  const page = await visit(t, { permissions: [] });
+  await button(page, "Start the camera").click();
+  await page.getByRole("heading", { name: "The camera is blocked" }).waitFor();
+  assert.ok(await page.getByText("Use the icon beside the web address").isVisible());
+  assert.ok(await button(page, "Try again").isVisible());
+});
+
+for (const [refusal, heading] of [
+  ["NotFoundError", "No camera found"],
+  ["NotReadableError", "The camera is busy"],
+]) {
+  test(`the browser says ${refusal}, the page says "${heading}"`, async t => {
+    const page = await visit(t, { refusal });
+    await button(page, "Start the camera").click();
+    await page.getByRole("heading", { name: heading }).waitFor();
+  });
+}
+
+test("a browser that has no camera at all, such as the one inside many apps, is told where to go", async t => {
+  const page = await visit(t);
+  await page.evaluate(() => Object.defineProperty(navigator, "mediaDevices", { value: undefined }));
+  await button(page, "Start the camera").click();
+  await page.getByRole("heading", { name: "This browser can't open the camera" }).waitFor();
+});
+
+test("the keyboard alone can start and stop a reading", async t => {
+  const page = await visit(t);
+  await button(page, "Start the camera").focus();
+  await page.keyboard.press("Enter");
+  await button(page, "Stop").waitFor();
+  await page.keyboard.press("Enter");
+  await button(page, "Start the camera").waitFor();
+  assert.equal(await cameraIsOn(page), false);
+});
