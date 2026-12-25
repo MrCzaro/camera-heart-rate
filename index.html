@@ -30,34 +30,14 @@
 <main data-phase="start">
   <figure class="picture">
     <video muted playsinline></video>
-    <!-- Before and after a reading, a drawing stands in for the camera. It is nobody in particular. -->
-    <svg class="drawing" data-show="start asking done problem" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path fill="#ead9cf" d="M0 0H640V480H0Z"/>
-      <path fill="#f5e9e1" d="M0 0H286L132 480H0Z"/>
-      <path fill="#dcc4b8" d="M500 58H598V184H500Z"/>
-      <path fill="#cfae9f" d="M512 70H586V172H512Z"/>
-      <path fill="#b98f7f" d="M512 150L540 118L558 138L570 126L586 146V172H512Z"/>
-      <g class="chest">
-        <path fill="#2b5d73" d="M88 480C96 410 146 384 236 360C264 352 278 342 284 322H356C362 342 376 352 404 360C494 384 544 410 552 480Z"/>
-        <path fill="#1f485b" d="M336 322H356C362 342 376 352 404 360C494 384 544 410 552 480H420C412 424 384 382 336 366Z"/>
-      </g>
-      <path fill="#b87558" d="M284 262H356V326C356 352 340 364 320 364C300 364 284 352 284 326Z"/>
-      <path fill="#cd8a6a" d="M284 268H308V360C292 354 284 342 284 326Z"/>
-      <path class="chest" fill="#37738c" d="M258 352C276 392 364 392 382 352L364 336C352 368 288 368 276 336Z"/>
-      <ellipse fill="#d99a7b" cx="241" cy="204" rx="12" ry="23"/>
-      <ellipse fill="#b87558" cx="399" cy="204" rx="12" ry="23"/>
-      <path fill="#dd9f80" d="M320 92C374 92 402 128 400 186C399 248 366 302 320 302C274 302 241 248 240 186C238 128 266 92 320 92Z"/>
-      <path fill="#c58365" d="M348 94C402 104 403 150 400 190C398 248 366 302 320 302C354 282 374 240 372 190C371 150 364 118 348 94Z"/>
-      <path class="flush" fill="#d8121f" d="M320 92C374 92 402 128 400 186C399 248 366 302 320 302C274 302 241 248 240 186C238 128 266 92 320 92Z"/>
-      <path fill="#3a2521" d="M234 186C222 112 258 62 328 62C398 62 420 114 406 186C402 164 394 148 382 138C352 148 300 144 270 122C252 138 240 158 234 186Z"/>
-      <path fill="#60403a" d="M262 104C286 78 322 72 354 80C318 84 288 92 262 104Z"/>
-      <g fill="none" stroke-linecap="round">
-        <path stroke="#3a2521" stroke-width="6" d="M272 172q18-11 37-3M333 169q19-8 37 3"/>
-        <path stroke="#b06d53" stroke-width="5" d="M322 194C318 214 312 226 314 232C318 238 328 238 332 234"/>
-        <path stroke="#96443f" stroke-width="6" d="M299 262C312 270 330 270 343 261"/>
-      </g>
-      <ellipse fill="#2a1a17" cx="292" cy="193" rx="6" ry="7"/>
-      <ellipse fill="#2a1a17" cx="350" cy="193" rx="6" ry="7"/>
+    <!-- Before and after a reading, a shadow stands in for the camera's picture. -->
+    <svg class="shadow" data-show="start asking done problem" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <linearGradient id="shade" gradientUnits="userSpaceOnUse" x2="0" y1="70" y2="480">
+        <stop stop-color="#4f413b"/>
+        <stop offset="1" stop-color="#9c8b82"/>
+      </linearGradient>
+      <path fill="url(#shade)" d="M320 74C367 74 402 98 405 148C406 158 406 167 405 178C412 177 415 186 413 199C411 213 407 222 400 223C398 246 393 264 382 280C379 294 378 312 378 400H262C262 312 261 294 258 280C247 264 242 246 240 223C233 222 229 213 227 199C225 186 228 177 235 178C234 167 234 158 235 148C238 98 273 74 320 74Z"/>
+      <path fill="url(#shade)" class="chest" d="M320 320C350 320 370 316 378 296C377 336 396 353 442 367C488 381 520 391 539 416C553 435 559 460 563 492H77C81 460 87 435 101 416C120 391 152 381 198 367C244 353 263 336 262 296C270 316 290 320 320 320Z"/>
     </svg>
     <div class="face"></div>
     <div class="torso"></div>
@@ -80,8 +60,16 @@
           <span class="en">The camera is blocked</span>
           <span class="pl">Kamera jest zablokowana</span>
         </h2>
-        <p class="en">Use the icon beside the web address to allow it, then try again.</p>
-        <p class="pl">Zezwól na nią (ikona obok adresu strony) i&nbsp;spróbuj ponownie.</p>
+        <ol class="en">
+          <li>Press the icon to the left of the web address.</li>
+          <li>Allow the camera.</li>
+          <li>Press <strong>Try again</strong>.</li>
+        </ol>
+        <ol class="pl">
+          <li>Naciśnij ikonę na lewo od adresu strony.</li>
+          <li>Zezwól na użycie kamery.</li>
+          <li>Naciśnij <strong>Spróbuj ponownie</strong>.</li>
+        </ol>
       </div>
       <div data-problem="missing" hidden>
         <h2>
@@ -161,35 +149,45 @@
 
 
   <section class="minute">
-    <div role="status">
-      <p data-show="start">
-        <span class="en">Heart rate in 30 seconds, breathing in 60.</span>
-        <span class="pl">Tętno po 30 sekundach, oddech po 60.</span>
-      </p>
-      <p data-show="asking" hidden>
-        <span class="en">Your browser is asking for the camera. Choose Allow.</span>
-        <span class="pl">Przeglądarka pyta o&nbsp;kamerę. Wybierz Zezwól.</span>
-      </p>
-      <p data-show="heart-rate" hidden>
-        <span class="en">Keep your face in the red square and hold still.</span>
-        <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
-      </p>
-      <p data-show="breathing" hidden>
-        <span class="en">Stay a little longer for breathing.</span>
-        <span class="pl">Jeszcze chwila, teraz oddech.</span>
-      </p>
-      <p data-show="done" hidden>
-        <span class="en">Done. The camera is off.</span>
-        <span class="pl">Gotowe. Kamera jest wyłączona.</span>
-      </p>
-      <p data-show="problem" hidden>
-        <span class="en">The camera is off.</span>
-        <span class="pl">Kamera jest wyłączona.</span>
-      </p>
-      <p class="note" data-show="heart-rate breathing done" hidden>
-        <span class="en">Nothing is measured yet: for now this page only turns the camera on and off.</span>
-        <span class="pl">Na razie bez pomiaru: strona tylko włącza i&nbsp;wyłącza kamerę.</span>
-      </p>
+    <div class="now">
+      <div role="status">
+        <p data-show="start">
+          <span class="en">Heart rate in 30 seconds, breathing in 60.</span>
+          <span class="pl">Tętno po 30 sekundach, oddech po 60.</span>
+        </p>
+        <p data-show="asking" hidden>
+          <span class="en">If your browser asks, choose Allow.</span>
+          <span class="pl">Jeśli przeglądarka zapyta, wybierz Zezwól.</span>
+        </p>
+        <p data-show="heart-rate" hidden>
+          <span class="en">Keep your face in the red square and hold still.</span>
+          <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
+        </p>
+        <p data-show="breathing" hidden>
+          <span class="en">Stay a little longer for breathing.</span>
+          <span class="pl">Jeszcze chwila, teraz oddech.</span>
+        </p>
+        <p data-show="done" hidden>
+          <span class="en">Done. The camera is off.</span>
+          <span class="pl">Gotowe. Kamera jest wyłączona.</span>
+        </p>
+        <p data-show="problem" hidden>
+          <span class="en">The camera is off.</span>
+          <span class="pl">Kamera jest wyłączona.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" hidden>
+          <span class="en">Nothing is measured yet: for now this page only turns the camera on and off.</span>
+          <span class="pl">Na razie bez pomiaru: strona tylko włącza i&nbsp;wyłącza kamerę.</span>
+        </p>
+      </div>
+      <button class="go" id="stop" type="button" data-show="heart-rate breathing" hidden>
+        <span class="en">Stop</span>
+        <span class="pl">Zatrzymaj</span>
+      </button>
+      <button class="go" type="button" data-show="done" hidden>
+        <span class="en">Measure again</span>
+        <span class="pl">Zmierz jeszcze raz</span>
+      </button>
     </div>
     <div class="track" aria-hidden="true">
       <span class="fill" data-show="heart-rate breathing done" hidden></span>
@@ -197,14 +195,6 @@
       <span class="station half"><span class="en">Heart rate</span><span class="pl">Tętno</span><span class="roomy">, 30 s</span></span>
       <span class="station last"><span class="en">Breathing</span><span class="pl">Oddech</span><span class="roomy">, 60 s</span></span>
     </div>
-    <button class="go quiet" id="stop" type="button" data-show="heart-rate breathing" hidden>
-      <span class="en">Stop</span>
-      <span class="pl">Zatrzymaj</span>
-    </button>
-    <button class="go" type="button" data-show="done" hidden>
-      <span class="en">Measure again</span>
-      <span class="pl">Zmierz jeszcze raz</span>
-    </button>
   </section>
 
   <svg class="lines" aria-hidden="true"></svg>

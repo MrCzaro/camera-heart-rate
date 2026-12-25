@@ -1,7 +1,7 @@
 // How the page looks: it fits, the lines go where they should, and its light stays steady while the camera is on.
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { button, start, visit } from "./visitor.js";
+import { describe } from "node:test";
+import { button, start, test, visit } from "./visitor.js";
 
 // Heights are what the browser's own bars leave free.
 describe("fits", { concurrency: 3 }, () => {
@@ -10,7 +10,7 @@ describe("fits", { concurrency: 3 }, () => {
     ["an iPhone 16", 393, 659],
     ["a Pixel 8", 412, 785],
     ["a tablet", 820, 1100],
-    ["a small laptop", 1280, 620],
+    ["a small laptop", 1280, 520],
     ["a large screen", 1920, 960],
   ]) {
     test(`${device} in both languages`, async t => {
@@ -25,8 +25,9 @@ describe("fits", { concurrency: 3 }, () => {
         assert.ok(await bottom(".go:visible") <= height, `the start button ends at ${await bottom(".go:visible")}`);
         await start(page);
         assert.deepEqual(await faults(page), []);
-        assert.ok(await bottom("#stop") <= height, `the stop button ends at ${await bottom("#stop")}`);
-        assert.ok(await bottom(".picture") <= height, `the picture ends at ${await bottom(".picture")}`);
+        for (const part of [".picture", "#stop", ".station.last"]) {
+          assert.ok(await bottom(part) <= height, `${part} ends at ${await bottom(part)}, the window at ${height}`);
+        }
         await page.clock.fastForward(60_000);
         await page.locator("[data-show=done]:visible").first().waitFor();
         assert.deepEqual(await faults(page), []);
@@ -39,9 +40,13 @@ describe("fits", { concurrency: 3 }, () => {
   }
 });
 
+/** Waits until the browser has drawn the page as it is now, lines included: what a visitor would see. */
+const drawn = page => page.evaluate(() => new Promise(drawn => {
+  requestAnimationFrame(() => requestAnimationFrame(drawn));
+}));
+
 /** What is wrong with the page as drawn: a need to scroll sideways, words over other words, or a line through words. */
-const faults = page => page.evaluate(async () => {
-  await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))); // as a visitor would see it
+const faults = page => drawn(page).then(() => page.evaluate(() => {
   const faults = [], sideways = document.documentElement.scrollWidth - innerWidth;
   if (sideways > 0) faults.push(`${sideways} px too wide`);
   const words = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -69,7 +74,7 @@ const faults = page => page.evaluate(async () => {
     for (const text of crossed) faults.push(`the ${line.getAttribute("class")} line through "${text}"`);
   }
   return faults;
-});
+}));
 
 for (const [device, width, height] of [["a laptop", 1440, 800], ["a phone", 393, 659]]) {
   test(`on ${device} one line runs from the face to the start button, then to the numbers`, async t => {
@@ -84,10 +89,9 @@ for (const [device, width, height] of [["a laptop", 1440, 800], ["a phone", 393,
 
 /** Whether the line of a kind begins at the edge of one part and ends at the edge of another. */
 async function lineEnds(page, kind, from, to) {
-  const line = `.lines path.${kind}`;
-  await page.locator(line).waitFor({ state: "attached" });
-  return page.evaluate(([line, from, to]) => { // in one go: the line is drawn anew in every frame
-    const path = document.querySelector(line), corner = path.ownerSVGElement.getBoundingClientRect();
+  await drawn(page);
+  return page.evaluate(([kind, from, to]) => { // in one go: the line is drawn anew in every frame
+    const path = document.querySelector(`.lines path.${kind}`), corner = path.ownerSVGElement.getBoundingClientRect();
     const reaches = (length, selector) => {
       const { left, right, top, bottom } = document.querySelector(`main ${selector}`).getBoundingClientRect();
       const point = path.getPointAtLength(length), x = point.x + corner.x, y = point.y + corner.y;
@@ -95,7 +99,33 @@ async function lineEnds(page, kind, from, to) {
       return touches ? "touches" : `at ${x.toFixed()}, ${y.toFixed()}, not at ${selector}`;
     };
     return [reaches(0, from), reaches(path.getTotalLength(), to)];
-  }, [line, from, to]);
+  }, [kind, from, to]);
+}
+
+test("Stop is right under the picture and easy to see, in a window of any size", async t => {
+  const page = await visit(t);
+  await start(page);
+  for (const [width, height] of [[2560, 1290], [3440, 1300], [1280, 620], [1010, 560], [820, 1100], [393, 659]]) {
+    await page.setViewportSize({ width, height });
+    const stop = await page.locator("#stop").boundingBox(), picture = await page.locator(".picture").boundingBox();
+    const beside = Math.max(picture.x - stop.x, stop.x + stop.width - (picture.x + picture.width));
+    const below = stop.y - (picture.y + picture.height);
+    assert.ok(beside < 2 && below < 25, `${width} x ${height}: ${beside.toFixed()} px beside, ${below.toFixed()} px below`);
+  }
+  // The least the web's accessibility guidelines (WCAG 2.2, 1.4.11 and 1.4.3) ask of a button and of its words.
+  const [button, words] = await page.locator("#stop").evaluate(contrasts);
+  assert.ok(button >= 3, `the button against the page: ${button.toFixed(2)} to 1`);
+  assert.ok(words >= 4.5, `the word against the button: ${words.toFixed(2)} to 1`);
+});
+
+/** How strongly a button stands out from the white page, and its words from the button, as WCAG counts contrast. */
+function contrasts(button) {
+  const light = colour => {
+    const [r, g, b] = colour.match(/[\d.]+/g).map(c => c / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  };
+  const { backgroundColor, color } = getComputedStyle(button), between = (a, b) => Math.max(a / b, b / a);
+  return [between(light(backgroundColor), 1.05), between(light(color), light(backgroundColor))];
 }
 
 test("the page's own light stays steady during a reading: it shines on the visitor's face", async t => {
@@ -103,7 +133,7 @@ test("the page's own light stays steady during a reading: it shines on the visit
   await page.clock.install();
   await start(page);
   const light = [];
-  for (const seconds of [2, 13, 14, 2, 22]) {
+  for (const seconds of [2, 10, 10, 12, 14]) { // 48 in all: the rest of the minute is for the pictures themselves
     await page.clock.fastForward(seconds * 1000);
     const picture = await page.screenshot({ mask: [page.locator("video")], maskColor: "#777" });
     light.push(await page.evaluate(brightness, picture.toString("base64")));
@@ -127,6 +157,7 @@ test("the line at the start beats, but stands still for visitors who asked for l
   const moves = async page => {
     const line = page.locator(".lines path.pulse"), before = await line.getAttribute("d");
     await page.waitForTimeout(300);
+    await drawn(page);
     return before !== await line.getAttribute("d");
   };
   assert.equal(await moves(await visit(t)), true);

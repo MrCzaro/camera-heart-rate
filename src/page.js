@@ -1,6 +1,6 @@
 // The page: brings the camera, the reading, the line and the buttons together.
 import { CameraProblem, openCamera } from "./camera.js";
-import { beat, drawLines } from "./lines.js";
+import { drawLines } from "./lines.js";
 import { HEART_RATE_AT, takeReading } from "./reading.js";
 
 const main = document.querySelector("main"), video = document.querySelector("video");
@@ -54,10 +54,6 @@ document.addEventListener("visibilitychange", () => {
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 requestAnimationFrame(function draw(time) {
-  const now = calm.matches ? 0 : time / 1000;
-  drawLines(main, now);
-  if (["start", "asking"].includes(main.dataset.phase)) {
-    main.style.setProperty("--beat", beat(now)); // the drawn face blushes with the wave
-  }
+  drawLines(main, calm.matches ? 0 : time / 1000);
   requestAnimationFrame(draw);
 });

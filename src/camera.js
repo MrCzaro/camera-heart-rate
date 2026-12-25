@@ -5,6 +5,8 @@ const WANTED = {
   video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
 };
 
+const PICTURE_WITHIN = 10_000; // ms: a camera that is on but gives no picture by then never will
+
 /** What the browser's own errors mean for a visitor. Any other error is most often a camera another program holds. */
 const MEANING = {
   NotAllowedError: "blocked",
@@ -28,7 +30,7 @@ export class CameraProblem extends Error {
 export async function openCamera(video) {
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia(WANTED);
-    await video.play();
+    await Promise.race([video.play(), new Promise((_, giveUp) => setTimeout(giveUp, PICTURE_WITHIN, "no picture"))]);
   } catch (error) {
     turnOff(video);
     throw new CameraProblem(MEANING[error.name] ?? "busy");

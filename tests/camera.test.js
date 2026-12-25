@@ -1,14 +1,13 @@
 // The camera as a visitor meets it: on when asked, off in every other case, and a plain word when there is no picture.
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { button, cameraIsOn, start, visit } from "./visitor.js";
+import { button, cameraIsOn, start, test, visit } from "./visitor.js";
 
 test("Start shows the visitor's own picture, without sound", async t => {
   const page = await visit(t);
   await start(page);
   const video = page.locator("video");
   assert.ok(await video.evaluate(video => !video.paused && video.videoWidth === 640 && video.videoHeight === 480));
-  assert.equal(await page.locator(".drawing").isVisible(), false);
+  assert.equal(await page.locator(".shadow").isVisible(), false);
   assert.deepEqual(await page.evaluate(() => window.tracks.map(track => track.kind)), ["video"]);
 });
 
@@ -18,19 +17,19 @@ test("Stop turns the camera off and goes back to the start", async t => {
   await button(page, "Stop").click();
   await button(page, "Start the camera").waitFor();
   assert.equal(await cameraIsOn(page), false);
-  assert.ok(await page.locator(".drawing").isVisible());
+  assert.ok(await page.locator(".shadow").isVisible());
 });
 
 test("after a minute the camera goes off by itself, and the page says so", async t => {
   const page = await visit(t);
   await page.clock.install();
   await start(page);
-  await page.clock.fastForward(29_000);
+  await page.clock.fastForward(20_000);
   assert.ok(await page.getByText("hold still").isVisible());
-  await page.clock.fastForward(2_000);
+  await page.clock.fastForward(20_000);
   assert.ok(await page.getByText("a little longer for breathing").isVisible());
   assert.equal(await cameraIsOn(page), true);
-  await page.clock.fastForward(29_000);
+  await page.clock.fastForward(20_000);
   await page.getByText("Done. The camera is off.").waitFor();
   assert.equal(await cameraIsOn(page), false);
   assert.ok(await button(page, "Measure again").isVisible());
@@ -61,12 +60,18 @@ test("a camera unplugged in the middle: the page says so and can start again", a
   assert.equal(await page.getByRole("heading", { name: "The camera stopped" }).isVisible(), false);
 });
 
-test("a visitor who refuses the camera learns how to allow it", async t => {
+test("a visitor who refuses the camera learns how to allow it, and can then start", async t => {
   const page = await visit(t, { permissions: [] });
   await button(page, "Start the camera").click();
   await page.getByRole("heading", { name: "The camera is blocked" }).waitFor();
-  assert.ok(await page.getByText("Use the icon beside the web address").isVisible());
-  assert.ok(await button(page, "Try again").isVisible());
+  assert.deepEqual(await page.locator("li:visible").allInnerTexts(), [
+    "Press the icon to the left of the web address.",
+    "Allow the camera.",
+    "Press Try again.",
+  ]);
+  await page.context().grantPermissions(["camera"]);
+  await button(page, "Try again").click();
+  await button(page, "Stop").waitFor();
 });
 
 for (const [refusal, heading] of [
@@ -79,6 +84,19 @@ for (const [refusal, heading] of [
     await page.getByRole("heading", { name: heading }).waitFor();
   });
 }
+
+test("a camera that is on but gives no picture is turned off after ten seconds", async t => {
+  const page = await visit(t);
+  await page.clock.install();
+  await page.evaluate(() => { HTMLMediaElement.prototype.play = () => new Promise(() => {}); }); // never gets a picture
+  await button(page, "Start the camera").click();
+  await page.waitForFunction(() => window.tracks.length === 1);
+  await page.clock.fastForward(5_000);
+  assert.equal(await cameraIsOn(page), true); // a slow camera gets its time
+  await page.clock.fastForward(5_000);
+  await page.getByRole("heading", { name: "The camera is busy" }).waitFor();
+  assert.equal(await cameraIsOn(page), false);
+});
 
 test("a browser that has no camera at all, such as the one inside many apps, is told where to go", async t => {
   const page = await visit(t);

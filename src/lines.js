@@ -2,7 +2,7 @@
 // On a wide page they run to the right of the picture, on a narrow one down its left side.
 
 /** A made-up heartbeat for the start page at `t` seconds, once a second: a strong wave, then a weaker one. */
-export function beat(t) {
+function beat(t) {
   const wave = (times, late) => Math.sin(2 * Math.PI * times * t - late);
   return (wave(1, 0) + 0.42 * wave(2, 0.7) + 0.13 * wave(3, 1.2)) / 1.32;
 }
