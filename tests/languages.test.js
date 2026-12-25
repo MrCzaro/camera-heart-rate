@@ -1,7 +1,6 @@
 // English first, Polish on request.
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { button, visit } from "./visitor.js";
+import { button, test, visit } from "./visitor.js";
 
 /** Every line of words a visitor can see. */
 const lines = async page =>
