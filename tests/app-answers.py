@@ -12,11 +12,15 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import numpy as np
 import torch
+from app.live_vitals import config
+from app.live_vitals.capture.motion import crop_shifts, motion_verdict
+from app.live_vitals.capture.session import face_verdict, framing_verdict, rate_verdict
 from app.live_vitals.estimators.base import aggregate_windows
 from app.live_vitals.estimators.hr_physnet import HRPhysNetV3
 from app.live_vitals.preprocess.face_box import square_padded_box
 from app.live_vitals.preprocess.frames import crop_resize
 from app.live_vitals.signal.hr import hr_from_bvp
+from app.live_vitals.signal.spectral import bandpass
 
 FRAMES = 160
 rng = np.random.default_rng(3)
@@ -87,6 +91,65 @@ pictures = [
     ("a wide picture", 1280, 720, [.3, .1, .72, .52]),
 ]
 
+# The checks. First, whether the area around the face lies in the picture, and whether the picture is wide enough.
+areas = [
+    ("in the middle", 640, 480, [.2, .15, .8, .75]),
+    ("just out at the top", 640, 480, [.2, -.011, .8, .589]),
+    ("too far out at the top", 640, 480, [.2, -.013, .8, .587]),
+    ("too far out at the bottom", 640, 480, [.2, .45, .8, 1.05]),
+    ("just out at the left", 640, 480, [-.011, .2, .589, .8]),
+    ("too far out at the left", 640, 480, [-.013, .2, .587, .8]),
+    ("too far out at the right", 640, 480, [.413, .2, 1.013, .8]),
+    ("a little out at the left and at the top", 640, 480, [-.009, -.009, .591, .591]),
+    ("a little out on every side, too much together", 640, 480, [-.011, -.011, 1.011, 1.011]),
+    ("a wide picture", 1280, 720, [.2, .15, .8, .75]),
+    ("a very wide picture", 1720, 720, [.2, .15, .8, .75]),
+    ("a picture as wide as high", 480, 480, [.2, .15, .8, .75]),
+    ("a phone held upright", 480, 640, [.2, .15, .8, .75]),
+]
+
+# The faces in twelve looks during a reading, largest first. The area read is [.18, .18, .82, .82].
+face, held = [.375, .3, .625, .7], [.18, .18, .82, .82]
+aside = lambda far: [round(face[0] + far, 4), .3, round(face[2] + far, 4), .7]
+looks_later = [
+    ("always there", [[face]] * 12),
+    ("missed once", [[face]] * 11 + [[]]),
+    ("missed twice", [[]] + [[face]] * 10 + [[]]),
+    ("missed three times", [[face]] * 4 + [[]] * 3 + [[face]] * 5),
+    ("just inside", [[face]] * 11 + [[aside(.205)]]),
+    ("a little out once", [[face]] * 11 + [[aside(.21)]]),
+    ("almost half out once", [[face]] * 5 + [[aside(-.3175)]] + [[face]] * 6),
+    ("more than half out once", [[face]] * 5 + [[aside(-.3225)]] + [[face]] * 6),
+    ("a second face half as wide, once", [[face]] * 8 + [[face, [0, 0, .125, .2]]] + [[face]] * 3),
+    ("a smaller face far behind", [[face, [0, 0, .12, .2]]] * 12),
+]
+
+# So many pictures a second.
+paces = [14, 19.9, 20, 24.3, 26.9, 27, 30, 33, 33.1]
+
+# How the head moves, in pixels of the small picture: its place, across and down, in each of 400 pictures.
+time = np.arange(400) / 30
+wander = sum(np.sin(2 * np.pi * hz * time + 5 * hz) for hz in (.71, .97, 1.31, 1.73, 2.11, 2.63))
+ways = [
+    ("at rest", .04 * wander, .03 * np.sin(2 * np.pi * 1.2 * time)),
+    ("a small nod with every beat", 0 * time, 1.1 * np.sin(2 * np.pi * 1.5 * time)),
+    ("a nod 90 times a minute", 0 * time, 1.6 * np.sin(2 * np.pi * 1.5 * time)),
+    ("a sway to both sides", 2.8 * np.sin(2 * np.pi * .8 * time), .2 * wander),
+    ("moving without a rhythm", .75 * wander, .5 * wander[::-1]),
+    ("moving a lot without a rhythm", 1.3 * wander, .6 * wander[::-1]),
+    ("leaning over slowly", 12 * time / time[-1], 5 * time / time[-1]),
+    ("one jump aside and back", np.where((time > 4) & (time < 8), 7.0, 0), 0 * time),
+]
+
+
+def head(x, y):
+    """A small picture of a head in front of a wall, by a rule that JavaScript can follow. Red, green and blue differ."""
+    down, across, colour = np.mgrid[0:72, 0:72, 0:3]
+    spot = lambda a, b, wide: np.exp(-((across - x - a) ** 2 + (down - y - b) ** 2) / (2 * wide ** 2))
+    grey = 90 + .2 * across + 90 * spot(36, 34, 14) - 60 * spot(30, 30, 2.5) - 60 * spot(42, 30, 2.5) - 40 * spot(36, 44, 4)
+    return np.rint(grey - 9 * colour).astype(np.uint8)
+
+
 # A clip for the network: a patterned square whose colours rise and fall with a beat of 25 frames.
 beat = [int(v) for v in np.rint(3 * np.sin(2 * np.pi * np.arange(FRAMES) / 25) + 3)]
 frame, y, x, colour = np.ogrid[0:FRAMES, 0:72, 0:72, 0:3]
@@ -120,6 +183,17 @@ def answer_to_clip():
     return dict(beat=beat, wave=[round(float(v), 6) for v in wave])
 
 
+VERDICTS = dict(ACCEPT="fine", WARN="rough", REJECT="refused")
+
+
+def answer_to_way(name, x, y):
+    places = np.round(np.stack([x, y], axis=1), 3)
+    frames = np.stack([head(*place) for place in places])
+    verdict, _, summary = motion_verdict(frames, 30)
+    return dict(name=name, places=places.tolist(), end=np.sum(crop_shifts(frames), axis=0).tolist(),
+                far=summary["amp_median"], regular=summary["clear_frac"], verdict=VERDICTS[verdict])
+
+
 answers = dict(
     waves=[answer_to_wave(*one) for one in waves],
     lists=[answer_to_list(*one) for one in lists],
@@ -127,6 +201,14 @@ answers = dict(
     area=list(square_padded_box(looks)),
     pictures=[answer_to_picture(*one) for one in pictures],
     clip=answer_to_clip(),
+    areas=[dict(name=name, shape=width / height, area=area, verdict=VERDICTS[framing_verdict(area, width, height)[0]])
+           for name, width, height, area in areas],
+    held=held,
+    looks_later=[dict(name=name, looks=looks, verdict=VERDICTS[face_verdict(looks, held)[0]]) for name, looks in looks_later],
+    paces=[dict(pace=pace, verdict=VERDICTS[rate_verdict(pace)[0]]) for pace in paces],
+    filtered=[round(float(v), 9) for v in bandpass(np.arange(200) % 37 % 11, 30)],
+    ways=[answer_to_way(*one) for one in ways],
+    motion_limits=dict(far=config.MOTION_REJECT_PX, far_if_regular=config.MOTION_PERIODIC_PX, regular=config.MOTION_PERIODIC_SHARE),
 )
 text = json.dumps(answers).replace('{"name"', '\n{"name"').replace('], "', '],\n"')
 Path(sys.argv[2]).write_text(text + "\n", encoding="utf-8", newline="\n")
