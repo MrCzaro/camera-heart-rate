@@ -1,6 +1,7 @@
 // A visitor for the tests: opens the page in Chromium with the browser's test camera, so no real camera is ever opened.
 // It is the full Chromium, because the small one Playwright starts by default has no camera permission.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -28,16 +29,75 @@ function launch(film) {
 
 /**
  * Takes the place of src/pulse.js, where the face finder and the network start, so that most tests take no time. It has
- * found the face at once. What it reads after that is up to the test, through `window.pulse`.
+ * found the face at once. What it reads and checks after that is up to the test, through `window.pulse`, and
+ * `window.giveUp` ends the reading for a reason that problem.js lists.
  */
 const standIn = face => `
-  export const openPulse = () => ({
-    loaded: Promise.resolve(), lost: new AbortController().signal, close() {},
-    watch(pictures, seconds, hear) {
-      window.pulse = hear;
-      if (${JSON.stringify(face)}) hear.onFace(${JSON.stringify(face)});
-    },
-  });`;
+  import { Problem } from "./problem.js";
+  export function openPulse() {
+    const lost = new AbortController();
+    window.giveUp = why => lost.abort(new Problem(why));
+    return {
+      loaded: Promise.resolve(), lost: lost.signal, close() {},
+      watch(pictures, seconds, hear) {
+        window.pulse = hear;
+        if (${JSON.stringify(face)}) hear.onFace(${JSON.stringify(face)});
+      },
+    };
+  }`;
+
+/** Takes the place of src/network.js: whatever it is shown, it sees a clear pulse of 72. It may get stuck on the way. */
+const sees72 = stuck => `
+  const wave = Float32Array.from({ length: 160 }, (_, i) => Math.sin(2 * Math.PI * 72 / 60 * i / 30));
+  let count = 0;
+  onmessage = () => setTimeout(() => postMessage(wave), ${stuck} && ++count === 3 ? 20_000 : 0);`;
+
+/** The pictures of a film in tests/films, each a JPEG file of its own in base64. */
+function picturesOf(name) {
+  const film = readFileSync(new URL(`films/${name}.mjpeg`, import.meta.url)), start = Buffer.from([0xff, 0xd8, 0xff]);
+  const pictures = [];
+  for (let from = 0, to; from >= 0; from = to) {
+    to = film.indexOf(start, from + 1);
+    pictures.push(film.toString("base64", from, to < 0 ? undefined : to));
+  }
+  return pictures;
+}
+
+/**
+ * Runs in the browser. Has the page read drawn pictures in place of the camera's own, three times faster than life: the
+ * face of a film, wherever `place` puts it. For every moment, in seconds, that gives a list of faces, each with its middle
+ * from the left and from the top, as shares of the picture, and its size, 1 for that of the film. The camera takes `pace`
+ * pictures a second, and after `until` seconds no more. After `turned` seconds the phone it is in is turned on its side.
+ * `window.filmed` says how many seconds it has run.
+ */
+function drawnCamera(film, { width = 640, height = 480, pace = 30, until = 1e9, turned = 1e9 }, place) {
+  const pictures = Promise.all(film.map(one => createImageBitmap(new Blob([Uint8Array.fromBase64(one)]))));
+  const paint = new OffscreenCanvas(width, height).getContext("2d");
+  let count = 0, began, before;
+  const pull = async controller => {
+    const time = window.filmed = count++ / pace, images = await pictures;
+    if (time > until) return new Promise(() => {});
+    if (time >= turned && paint.canvas.width === width) {
+      [width, height] = [height, width];
+      Object.assign(paint.canvas, { width, height });
+    }
+    began ??= performance.now();
+    await new Promise(resolve => setTimeout(resolve, began + time * 1000 / 3 - performance.now()));
+    paint.fillStyle = "#8d9499"; // the wall of the film
+    paint.fillRect(0, 0, width, height);
+    const image = images[Math.round(time * 30) % images.length];
+    for (const [x, y, size] of place(time)) {
+      const wide = size * width, high = wide * image.height / image.width;
+      paint.drawImage(image, x * width - wide / 2, y * height - high / 2, wide, high);
+    }
+    before?.close(); // by now the background has its own copy
+    before = new VideoFrame(paint.canvas, { timestamp: time * 1e6 });
+    controller.enqueue(before);
+  };
+  window.MediaStreamTrackProcessor = class {
+    readable = new ReadableStream({ pull }, { highWaterMark: 0 });
+  };
+}
 
 /**
  * Like node's own test, but a failure counts only if it happens again in a new browser. Now and then the test browser
@@ -58,17 +118,26 @@ export function test(name, body) {
 
 /**
  * Opens the page for one test, as a new visitor who allows the camera. `film` is what the camera sees, one of those in
- * tests/films: the page then reads it with the real face finder and the real network. Without one a stand-in finds the
- * face at `face`, or never if that is null. `refusal` is the error the browser answers with instead of a picture;
- * without permission it is Chromium's own. `browserOptions` are Playwright's.
+ * tests/films: the page then reads it with the real face finder and the real network. With a `scene`, the settings and the
+ * `place` that drawnCamera takes, the face finder is real, but the network is a stand-in that always sees a pulse of 72;
+ * if `stuck`, the third stretch takes it 20 seconds. Without either a stand-in finds the face at `face`, or never if that
+ * is null. `refusal` is the error the browser answers with instead of a picture; without permission it is Chromium's own.
+ * `browserOptions` are Playwright's.
  */
 export async function visit(t, options = {}) {
-  const { at = "", film = "", face = [0.3, 0.2, 0.7, 0.6], permissions = ["camera"], refusal, ...browserOptions } = options;
+  const {
+    at = "", film = "", scene, stuck = false, face = [0.3, 0.2, 0.7, 0.6], permissions = ["camera"], refusal, ...browserOptions
+  } = options;
   const context = await (await browserFor(film)).newContext({ permissions, ...browserOptions });
   t.after(() => context.close());
-  const page = await context.newPage();
-  if (!film) {
-    await page.route("**/src/pulse.js", route => route.fulfill({ contentType: "text/javascript", body: standIn(face) }));
+  const page = await context.newPage(), replace = (file, body) =>
+    page.route(`**/src/${file}`, route => route.fulfill({ contentType: "text/javascript", body }));
+  if (scene) {
+    const { place, ...settings } = scene, drawn = [picturesOf("pulse-72"), settings].map(one => JSON.stringify(one));
+    await page.addInitScript({ content: `(${drawnCamera})(${drawn}, ${place})` });
+    await replace("network.js", sees72(stuck));
+  } else if (!film) {
+    await replace("pulse.js", standIn(face));
   }
   page.setDefaultTimeout(10_000); // each step takes well under a second, unless the computer is busy
   await page.addInitScript(refusal => {
@@ -111,6 +180,13 @@ export const read = (page, rates, { clarity = 0.9, last = false } = {}) => page.
   for (const rate of rates) window.pulse.onReading({ rate, clarity });
   if (last) window.pulse.onLast();
 }, [rates, clarity, last]);
+
+/** Has the stand-in's checks find this: whether they refuse the reading, and why. */
+export const check = (page, why, { refused = false } = {}) =>
+  page.evaluate(check => window.pulse.onCheck(check), { refused, why });
+
+/** Has the stand-in give up for this reason. */
+export const giveUp = (page, why) => page.evaluate(why => window.giveUp(why), why);
 
 /** Presses Start and waits until the face has been found, so that the minute runs. */
 export async function start(page) {

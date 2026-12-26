@@ -65,7 +65,7 @@ li { margin-top: 6px; padding-left: .2em; }
 .row b { display: block; margin-bottom: 10px; font-weight: 600; font-size: clamp(32px, 14dvh - 46px, 46px); line-height: .8; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 .row.pulse b { margin-bottom: 20px; font-size: var(--big); }
 .row.breath b { font-size: clamp(48px, 20dvh - 64px, 88px); }
-.row b:is(.none, .unclear) { color: var(--quiet); }
+.row b:is(.none, .missing) { color: var(--quiet); }
 .row b:is(.so-far, .rough) { color: var(--soft); }
 .row :is(.unit, small) { display: block; font-size: 15px; line-height: 1.35; }
 .unit { font-weight: 600; }
@@ -84,7 +84,8 @@ small { color: var(--soft); }
 .now { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 12px 22px; } /* the button comes first, right under the picture */
 .now .go { flex: none; }
 [role="status"] { font-size: 19px; font-weight: 600; line-height: 1.35; }
-.note { margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--soft); }
+.note { margin-top: 2px; font-size: 15px; } /* what is wrong with a reading */
+.note[data-why="none"] { font-weight: 400; color: var(--soft); } /* nothing is */
 .track { position: relative; height: 8px; margin: 18px 9px 34px; border-radius: 9px; background: var(--pale); }
 .fill { position: absolute; inset: 0; background: linear-gradient(to right, var(--pulse) 50%, var(--breath) 50%); clip-path: inset(0 calc(100% - var(--seconds, 0) / 60 * 100%) 0 0 round 9px); }
 .station { position: absolute; top: 20px; font-size: 15px; color: var(--soft); white-space: nowrap; }

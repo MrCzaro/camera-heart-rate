@@ -64,10 +64,11 @@ test("the minute begins when the face has been found", async t => {
   pulse.load();
   await settle();
   pass(5);
-  assert.deepEqual(seen.at(-1), { phase: "getting-ready", seconds: 0, face: null, heartRate: null, final: false });
-  pulse.onFace([0.3, 0.2, 0.7, 0.6]);
+  assert.deepEqual(seen.at(-1), { phase: "getting-ready", seconds: 0, face: null, heartRate: null, why: null, final: false });
+  const face = [0.3, 0.2, 0.7, 0.6];
+  pulse.onFace(face);
   pass(5);
-  assert.deepEqual(seen.at(-1), { phase: "heart-rate", seconds: 5, face: [0.3, 0.2, 0.7, 0.6], heartRate: null, final: false });
+  assert.deepEqual(seen.at(-1), { phase: "heart-rate", seconds: 5, face, heartRate: null, why: null, final: false });
 });
 
 test("Stop turns the camera off at once", async t => {
@@ -132,6 +133,35 @@ test("without a face the reading gives up after 15 seconds and says so", async t
   assert.equal(camera.on, false);
 });
 
+test("a face that is there but does not fit is told so, and after 15 seconds that is why the reading ends", async t => {
+  const close = await begin(t);
+  close.pulse.load();
+  await settle();
+  pulseWaits(close, "close");
+  close.pass(15);
+  assert.equal((await close.outcome).why, "close");
+  mock.timers.reset();
+  const gone = await begin(t);
+  gone.pulse.load();
+  await settle();
+  pulseWaits(gone, "close");
+  pulseWaits(gone, null); // it went out of the picture
+  gone.pass(15);
+  assert.equal((await gone.outcome).why, "faceless");
+  mock.timers.reset();
+  const right = await begin(t);
+  right.pulse.load();
+  await settle();
+  pulseWaits(right, "close");
+  right.pulse.onFace([0.3, 0.2, 0.7, 0.6]);
+  assert.equal(right.seen.at(-1).why, null);
+
+  function pulseWaits({ pulse, seen }, why) {
+    pulse.onWait(why);
+    assert.deepEqual([seen.at(-1).phase, seen.at(-1).why], ["getting-ready", why]);
+  }
+});
+
 test("when something fails to load, or breaks later, the reading ends and says so", async t => {
   const loading = await begin(t);
   loading.pulse.fail("not loaded");
@@ -145,7 +175,7 @@ test("when something fails to load, or breaks later, the reading ends and says s
   assert.equal(later.camera.on, false);
 });
 
-const clear = rate => ({ rate, clarity: 0.9 }), unclear = { rate: 120, clarity: 0.3 };
+const clear = rate => ({ rate, clarity: 0.9 }), unclear = rate => ({ rate, clarity: 0.3 });
 
 test("a heart rate appears with the third clear reading, moves with the next ones and is final after the last", async t => {
   const { pulse, seen, pass } = await beginMinute(t), shown = () => [seen.at(-1).heartRate?.rate, seen.at(-1).final];
@@ -167,13 +197,89 @@ test("a heart rate appears with the third clear reading, moves with the next one
   assert.deepEqual(shown(), [73, true]);
 });
 
-test("without enough clear readings there is no heart rate at the end, only the word that it is final", async t => {
-  const { pulse, seen, outcome, pass } = await beginMinute(t);
-  for (const reading of [clear(71), unclear, clear(73), unclear]) pulse.onReading(reading);
+/** What the reading says of the heart rate now: the number, or none, with a word if it is rough, and the reason. */
+const said = ({ seen }) => {
+  const { heartRate, why, final } = seen.at(-1);
+  return [heartRate?.rate ?? "none", heartRate?.rough ? "rough" : "", why, final ? "final" : "so far"];
+};
+
+test("without enough clear readings there is no heart rate at the end, because the pulse is unclear", async t => {
+  const reading = await beginMinute(t), { pulse, outcome, pass } = reading;
+  for (const one of [clear(71), unclear(120), clear(73), unclear(50)]) pulse.onReading(one);
+  assert.deepEqual(said(reading), ["none", "", "unclear", "so far"]); // while it lasts the visitor can still do something
   pulse.onLast();
-  assert.deepEqual([seen.at(-1).heartRate, seen.at(-1).final], [null, true]);
+  assert.deepEqual(said(reading), ["none", "", "unclear", "final"]);
   pass(60);
   assert.equal(await outcome, "finished");
+});
+
+test("a heart rate that too few readings support is rough, because the pulse is unclear", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const one of [clear(71), clear(72), clear(73), unclear(70), unclear(74), unclear(72)]) pulse.onReading(one);
+  assert.deepEqual(said(reading), [72, "", null, "so far"]);
+  pulse.onReading(unclear(73));
+  assert.deepEqual(said(reading), [72, "rough", "unclear", "so far"]);
+});
+
+const skipped = { rate: null, clarity: 0, skipped: true }; // the device had no time for this stretch
+
+test("a device too slow for three readings gives no heart rate, and that is the reason, but only at the end", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const one of [clear(71), skipped, skipped, clear(73), skipped]) pulse.onReading(one);
+  assert.deepEqual(said(reading), ["none", "", null, "so far"]);
+  pulse.onLast();
+  assert.deepEqual(said(reading), ["none", "", "device", "final"]);
+});
+
+test("a heart rate is rough when the device had time for fewer than half of the stretches, and that is the reason", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const one of [clear(71), skipped, clear(72), skipped, skipped, clear(73)]) pulse.onReading(one);
+  assert.deepEqual(said(reading), [72, "", null, "so far"]);
+  pulse.onReading(skipped);
+  assert.deepEqual(said(reading), [72, "rough", "device", "so far"]);
+});
+
+test("the device is not the reason when the stretches it had time for were unclear", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const one of [clear(71), skipped, unclear(120), skipped, unclear(50), skipped]) pulse.onReading(one);
+  assert.deepEqual(said(reading), ["none", "", "unclear", "so far"]);
+});
+
+test("a check that refuses the reading takes the number away, and gives it back once it passes again", async t => {
+  const reading = await beginMinute(t), { pulse, camera, pass } = reading;
+  pulse.onCheck({ refused: true, why: "moving" }); // before the first number
+  assert.deepEqual(said(reading), ["none", "", "moving", "so far"]);
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  assert.deepEqual(said(reading), ["none", "", "moving", "so far"]);
+  pulse.onCheck({ refused: false, why: null });
+  assert.deepEqual(said(reading), [71, "", null, "so far"]);
+  pulse.onCheck({ refused: true, why: "slow" });
+  pulse.onLast();
+  assert.deepEqual(said(reading), ["none", "", "slow", "final"]);
+  pass(59);
+  await settle();
+  assert.equal(camera.on, true); // breathing may still work
+});
+
+test("a check that only warns makes the number rough and says why, before anything the pulse itself could say", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  pulse.onCheck({ refused: false, why: "second" });
+  assert.deepEqual(said(reading), [71, "rough", "second", "so far"]);
+  for (let i = 0; i < 4; i++) pulse.onReading(unclear(71));
+  assert.deepEqual(said(reading), [71, "rough", "second", "so far"]);
+});
+
+test("without a number the reason is what took it away, not something that would only have made it rough", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  pulse.onCheck({ refused: false, why: "second" });
+  assert.deepEqual(said(reading), ["none", "", "second", "so far"]); // too early for a number
+  for (const one of [clear(71), unclear(120)]) pulse.onReading(one);
+  assert.deepEqual(said(reading), ["none", "", "second", "so far"]);
+  pulse.onReading(unclear(50));
+  assert.deepEqual(said(reading), ["none", "", "unclear", "so far"]);
+  pulse.onLast();
+  assert.deepEqual(said(reading), ["none", "", "unclear", "final"]);
 });
 
 test("Stop keeps a heart rate that is already there; before that it only ends the reading", async t => {

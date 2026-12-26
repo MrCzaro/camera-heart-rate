@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { areaOf, largest, shrinker } from "../src/face.js";
+import { areaOf, placesOf, shrinker } from "../src/face.js";
 
 const app = JSON.parse(readFileSync(new URL("app-answers.json", import.meta.url), "utf8"));
 
-test("the face to read is the largest one in the picture", () => {
+test("of several faces in the picture the largest one comes first", () => {
   const near = [{ x: 0.4, y: 0.7 }, { x: 0.7, y: 0.5 }, { x: 0.5, y: 0.3 }], far = [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.25 }];
-  assert.deepEqual(largest([far, near]), [0.4, 0.3, 0.7, 0.7]);
-  assert.equal(largest([]), undefined);
+  assert.deepEqual(placesOf([far, near]), [[0.4, 0.3, 0.7, 0.7], [0.1, 0.1, 0.2, 0.25]]);
+  assert.deepEqual(placesOf([]), []);
 });
 
 test("several looks at a face give the area that the Python app cuts out", () => {

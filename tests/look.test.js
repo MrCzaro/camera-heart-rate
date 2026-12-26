@@ -1,7 +1,7 @@
 // How the page looks: it fits, the lines go where they should, and its light stays steady while the camera is on.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { button, read, start, test, visit } from "./visitor.js";
+import { button, check, giveUp, read, start, test, visit } from "./visitor.js";
 
 // Heights are what the browser's own bars leave free.
 describe("fits", { concurrency: 3 }, () => {
@@ -32,21 +32,24 @@ describe("fits", { concurrency: 3 }, () => {
         const done = page.locator("[data-show=done]:visible").first();
         await start(page);
         await read(page, [127, 128, 129]);
+        await check(page, "unclear"); // the reason that takes the most words
         await fits();
         await page.clock.fastForward(60_000);
         await done.waitFor();
         assert.deepEqual(await faults(page), []);
         await start(page);
         await page.clock.fastForward(31_000);
-        await read(page, [], { last: true }); // no number: the longest words come then
+        await read(page, [127, 61, 94], { clarity: 0.3, last: true });
         await fits();
         await page.clock.fastForward(29_000);
         await done.waitFor();
         assert.deepEqual(await faults(page), []);
-        await start(page);
-        await page.evaluate(() => window.tracks.at(-1).dispatchEvent(new Event("ended")));
-        await page.locator("[data-problem=lost]").waitFor();
-        assert.deepEqual(await faults(page), []);
+        for (const why of ["close", "away"]) { // the one with the longest heading and the one with the most words
+          await start(page);
+          await giveUp(page, why);
+          await page.locator(`[data-problem=${why}]`).waitFor();
+          assert.deepEqual(await faults(page), []);
+        }
       }));
     });
   }

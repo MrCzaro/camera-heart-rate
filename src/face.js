@@ -6,16 +6,16 @@ export const SMALL = 72; // the small picture's width and height
 const ROOM = 1.6; // the area cut out is this many times as large as the face
 
 /**
- * The largest of the faces found in a picture, each given as a list of points: its left, top, right and bottom, as
- * shares of the picture. Without a face it is undefined.
+ * Where the faces found in a picture are, the largest first: the left, top, right and bottom of each, as shares of the
+ * picture. Each face is given as a list of points.
  */
-export function largest(faces) {
-  const boxes = faces.map(points => {
+export function placesOf(faces) {
+  const places = faces.map(points => {
     const across = points.map(({ x }) => x), down = points.map(({ y }) => y);
     return [Math.min(...across), Math.min(...down), Math.max(...across), Math.max(...down)];
   });
   const size = ([left, top, right, bottom]) => (right - left) * (bottom - top);
-  return boxes.sort((a, b) => size(b) - size(a))[0];
+  return places.sort((a, b) => size(b) - size(a));
 }
 
 /** The area to cut out around a face, from its place in several looks at it. */

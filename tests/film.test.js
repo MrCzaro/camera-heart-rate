@@ -2,7 +2,7 @@
 // with a known pulse; the real face finder and the real network read it. This takes as long as a real reading.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { address, button, frame, start, test, visit, workers } from "./visitor.js";
+import { address, button, frame, says, start, test, visit, workers } from "./visitor.js";
 
 describe("a film in front of the camera", { concurrency: 3 }, () => {
   test("a pulse of 72 gives 72 after 30 seconds, and nothing is sent, stored or left running", async t => {
@@ -15,8 +15,10 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     const own = [`GET ${address}`, `GET blob:${address}`]; // the second are the workers, which are made inside the page
     assert.deepEqual(loaded.filter(request => request.includes("?") || !own.some(start => request.startsWith(start))), []);
     const film = await played(page);
-    await page.locator(".pulse b.final").waitFor({ timeout: 50_000 }); // a slow computer takes a few seconds longer
+    await page.locator(".pulse b:is(.final, .rough, .missing)").waitFor({ timeout: 50_000 }); // when busy a bit later
     assertShows(await number(page), 72, await film());
+    const said = await says(page), busy = "This device can't keep up. Close other apps."; // other tests are at work as well
+    assert.ok(said.includes("Your heart rate is ready. You can stop.") || said.includes(busy), `${said}`);
     await button(page, "Stop").click();
     await page.getByText("Done. The camera is off.").waitFor();
     assert.deepEqual([asked, errors], [[], []]);
@@ -39,8 +41,9 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
       assert.ok(Math.abs(mine - app) < 0.015, `the red frame is at ${[left, top, right, bottom]}`);
     }
     const film = await played(page);
-    await page.locator(".pulse b.so-far").waitFor({ timeout: 60_000 });
+    await page.locator(".pulse b:is(.so-far, .final, .rough, .missing)").waitFor({ timeout: 60_000 }); // when busy later
     const share = await film();
+    assertShows(await number(page), 100, share);
     await button(page, "Stop").click();
     await page.getByText("Done. The camera is off.").waitFor();
     assertShows(await number(page), 100, share);

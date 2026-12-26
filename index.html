@@ -27,7 +27,8 @@
 </header>
 
 <!-- Parts of the page come and go. data-show lists the phases in which one is shown: start, asking, getting-ready,
-     heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, unclear. -->
+     heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, missing;
+     data-why for the reasons why it is rough or missing, as src/checks.js and src/reading.js give them, or none. -->
 <main data-phase="start">
   <figure class="picture">
     <video muted playsinline></video>
@@ -120,6 +121,30 @@
         <p class="en">Sit facing the camera with light on your face, then try again.</p>
         <p class="pl">Usiądź przodem do kamery, ze światłem na twarzy, i&nbsp;spróbuj ponownie.</p>
       </div>
+      <div data-problem="close" hidden>
+        <h2>
+          <span class="en">Your face is too near the edge</span>
+          <span class="pl">Twarz jest za blisko krawędzi</span>
+        </h2>
+        <p class="en">Sit further back, in the middle of the picture, and try again.</p>
+        <p class="pl">Usiądź dalej, na środku obrazu, i&nbsp;spróbuj ponownie.</p>
+      </div>
+      <div data-problem="away" hidden>
+        <h2>
+          <span class="en">Your face left the red frame</span>
+          <span class="pl">Twarz wyszła z&nbsp;czerwonej ramki</span>
+        </h2>
+        <p class="en">The frame finds your face once, then stays put. Keep your whole face in it, turned to the camera.</p>
+        <p class="pl">Ramka ustawia się raz, na początku. Trzymaj w&nbsp;niej całą twarz, zwróconą do kamery.</p>
+      </div>
+      <div data-problem="moving" hidden>
+        <h2>
+          <span class="en">Too much movement</span>
+          <span class="pl">Za dużo ruchu</span>
+        </h2>
+        <p class="en">Nodding or swaying can look like a pulse. Hold still and try again.</p>
+        <p class="pl">Kiwanie głową może wyglądać jak puls. Nie ruszaj się i&nbsp;spróbuj ponownie.</p>
+      </div>
       <div data-problem="failed" hidden>
         <h2>
           <span class="en">Something went wrong</span>
@@ -147,8 +172,8 @@
     <div class="row pulse">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
-        <small class="en">PhysNet v3<span class="roomy" data-pulse="none final unclear">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span></small>
-        <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final unclear">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span></small></p>
+        <small class="en">PhysNet v3<span class="roomy" data-pulse="none final missing">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span></small>
+        <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final missing">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span></small></p>
     </div>
     <div class="row check">
       <span class="wave"></span>
@@ -176,9 +201,17 @@
           <span class="en">If your browser asks, choose Allow.</span>
           <span class="pl">Jeśli przeglądarka zapyta, wybierz Zezwól.</span>
         </p>
-        <p data-show="getting-ready" hidden>
+        <p data-show="getting-ready" data-why="none" hidden>
           <span class="en">Getting ready. Look at the camera.</span>
           <span class="pl">Przygotowuję pomiar. Patrz w&nbsp;kamerę.</span>
+        </p>
+        <p data-show="getting-ready" data-why="close" hidden>
+          <span class="en">Sit further back, in the middle of the picture.</span>
+          <span class="pl">Usiądź dalej, na środku obrazu.</span>
+        </p>
+        <p data-show="getting-ready" data-why="moving" hidden>
+          <span class="en">Getting ready. Hold still.</span>
+          <span class="pl">Przygotowuję pomiar. Nie ruszaj się.</span>
         </p>
         <p data-show="heart-rate" hidden>
           <span class="en">Keep your face in the red frame and hold still.</span>
@@ -196,9 +229,9 @@
           <span class="en">A rough reading this time.</span>
           <span class="pl">Tym razem wynik jest niepewny.</span>
         </p>
-        <p data-show="breathing" data-pulse="unclear" hidden>
-          <span class="en">No clear pulse this time.</span>
-          <span class="pl">Tym razem puls był zbyt słaby.</span>
+        <p data-show="breathing" data-pulse="missing" hidden>
+          <span class="en">No number this time.</span>
+          <span class="pl">Tym razem bez wyniku.</span>
         </p>
         <p data-show="done" data-pulse="none so-far final" hidden>
           <span class="en">Done. The camera is off.</span>
@@ -208,21 +241,49 @@
           <span class="en">A rough reading this time. The camera is off.</span>
           <span class="pl">Tym razem wynik jest niepewny. Kamera jest wyłączona.</span>
         </p>
-        <p data-show="done" data-pulse="unclear" hidden>
-          <span class="en">No clear pulse this time. The camera is off.</span>
-          <span class="pl">Tym razem puls był zbyt słaby. Kamera jest wyłączona.</span>
+        <p data-show="done" data-pulse="missing" hidden>
+          <span class="en">No number this time. The camera is off.</span>
+          <span class="pl">Tym razem bez wyniku. Kamera jest wyłączona.</span>
         </p>
         <p data-show="problem" hidden>
           <span class="en">The camera is off.</span>
           <span class="pl">Kamera jest wyłączona.</span>
         </p>
-        <p class="note" data-show="getting-ready heart-rate breathing done" data-pulse="none so-far final" hidden>
+        <p class="note" data-show="getting-ready heart-rate breathing done" data-why="none" hidden>
           <span class="en">POS and breathing come later.</span>
           <span class="pl">POS i&nbsp;oddech dojdą później.</span>
         </p>
-        <p class="note" data-show="breathing done" data-pulse="rough unclear" hidden>
-          <span class="en">More light on your face helps.</span>
-          <span class="pl">Pomoże więcej światła na twarzy.</span>
+        <p class="note" data-show="heart-rate breathing done" data-why="away" hidden>
+          <span class="en">Your face was out of the red frame for a moment.</span>
+          <span class="pl">Twarz była przez chwilę poza czerwoną ramką.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="moving" hidden>
+          <span class="en">You are moving too much.</span>
+          <span class="pl">Za dużo się ruszasz.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="second" hidden>
+          <span class="en">Someone else was in the picture.</span>
+          <span class="pl">W&nbsp;kadrze był ktoś jeszcze.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="upright" hidden>
+          <span class="en">Turn your phone sideways.</span>
+          <span class="pl">Obróć telefon poziomo.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="slow" hidden>
+          <span class="en">The camera is slow. More light helps.</span>
+          <span class="pl">Kamera działa wolno. Pomoże więcej światła.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="fast" hidden>
+          <span class="en">The camera takes too many pictures a second.</span>
+          <span class="pl">Kamera robi za dużo zdjęć na sekundę.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="device" hidden>
+          <span class="en">This device can't keep up. Close other apps.</span>
+          <span class="pl">To urządzenie nie nadąża. Zamknij inne aplikacje.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="unclear" hidden>
+          <span class="en">The pulse is unclear. More light and less movement help.</span>
+          <span class="pl">Puls jest niewyraźny. Pomoże więcej światła i&nbsp;mniej ruchu.</span>
         </p>
       </div>
       <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>

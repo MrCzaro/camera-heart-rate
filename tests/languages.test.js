@@ -23,7 +23,9 @@ test("one switch turns every word Polish, and back", async t => {
   const page = await visit(t);
   // Also the words that come up only later: during a reading, or when something goes wrong.
   await page.evaluate(() => document.querySelectorAll("[hidden]").forEach(part => part.removeAttribute("hidden")));
-  const english = await texts(page);
+  const english = await texts(page), alone = await page.evaluate(() =>
+    [...document.querySelectorAll(".en")].filter(one => !one.nextElementSibling?.matches(".pl")).map(one => one.textContent));
+  assert.deepEqual(alone, [], "without Polish right after it");
   await page.getByRole("button", { name: "Polski" }).click();
   const polish = await texts(page);
   assert.equal(await page.title(), "Tętno z kamery");

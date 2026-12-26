@@ -3,8 +3,8 @@
 A web page that reads your heart rate from your camera in 30 seconds and your breathing in 60. Everything happens
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
-**Where it stands: step 2 of 8.** The page reads the heart rate with a neural network. It does not yet check whether
-your light, your movement or your camera allow a good reading. A second method, POS, and breathing come later.
+**Where it stands: step 3 of 8.** The page reads the heart rate with a neural network and checks whether the reading can
+be trusted. A second method, POS, and breathing come later.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
@@ -29,6 +29,26 @@ Then open the address it prints. Only your own computer can reach it.
 The arithmetic is that of the project's own app in Python, and the tests compare the two. One thing is new: when a busy
 computer hands over pictures late, or loses some, the page allows for the time each one was really taken.
 
+## When it gives a rough number, or none
+
+A wrong number is worse than none, so the page checks every reading. It tells you at once what is wrong, while you can
+still put it right.
+
+| What it checks | The number is rough when | There is no number when |
+|---|---|---|
+| Your face stays in the red frame: 12 looks in 30 seconds | 1 or 2 looks miss it, or a small part of it is outside | 3 looks miss it, or more than half of it is outside. The reading ends at once |
+| You hold still | | your head goes back and forth, at a pace a heart could have, by about 2% of its size if it does so regularly, or 4% if not. The reading ends after the 30 seconds |
+| You are alone | someone else's face is at least half as wide as yours | |
+| The camera is fast enough | it takes 20 to 27 pictures a second, or more than 33 | it takes fewer than 20 |
+| The picture is wider than high | it is not, as on a phone held upright | |
+| Your pulse is clear: 10 readings in 30 seconds | fewer than half of them are, or they lie far apart | fewer than 3 are |
+| Your device keeps up | it loses more than a tenth of the pictures, or has time for fewer than half of the readings | it loses more than a third, or has time for fewer than 3 readings |
+
+The 30 seconds begin only when your face fits in the picture, with some room around it, and keeps still for a moment.
+
+All limits are those of the project's Python app, where they were set on recordings of people at rest. The network can
+take the rhythm of a nodding head for a pulse and be sure of it; that is why movement is checked separately.
+
 ## Nothing leaves your device
 
 A rule in `index.html` (its content security policy) has the browser refuse to send or load anything beyond this
@@ -44,7 +64,8 @@ page stops that too.
 
 The page itself needs no packages. `npm install` fetches only Playwright, which drives the browser in the tests. If the
 tests say the browser is missing, run `npx playwright install chromium` once. They never use your camera: the browser
-plays them a film of a drawn face with a known pulse. Some take a reading as long as a real one, so give them a minute.
+plays them films of a drawn face with a known pulse, which may also nod, leave or come too near. Some take a reading as
+long as a real one, so give them a minute.
 
 ## What is inside
 
@@ -61,6 +82,9 @@ plays them a film of a drawn face with a known pulse. Some take a reading as lon
 | `src/background.js` | keeps the work in the background under the page's own rules |
 | `src/face.js` | which part of the picture is read, and how it is made small |
 | `src/heart-rate.js` | from pulse waves to one heart rate, or none |
+| `src/checks.js` | whether the reading can be trusted, and if not, why |
+| `src/motion.js` | how much the head moves |
+| `src/bandpass.js` | keeps only the rhythms a heart could have |
 | `src/median.js` | the middle one of several numbers |
 | `src/problem.js` | the reasons why a reading can't start or go on |
 | `src/lines.js` | draws the line from the face to the number |
