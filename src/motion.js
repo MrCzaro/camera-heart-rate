@@ -2,10 +2,9 @@
 // measures movement in the small face pictures and refuses a reading with too much of it. This is its measurement.
 import { bandpass } from "./bandpass.js";
 import { SMALL } from "./face.js";
-import { CLEAR, onEvenClock, rateOf } from "./heart-rate.js";
+import { CLEAR, rateOf } from "./heart-rate.js";
 import { median } from "./median.js";
-
-const PACE = 1 / 30, STRETCH = 160, STEP = 80; // movement is judged on stretches as long as those the network looks at
+import { CLOCK, evenly, STRETCH, stretchesOf } from "./stretches.js";
 
 /** Gives a function that takes one small picture after another and says how far the face has moved since the first. */
 export function tracker() {
@@ -28,17 +27,16 @@ export function tracker() {
  * there is one whole stretch both are 0.
  */
 export function motionOf(places, times) {
-  const count = Math.floor((times.at(-1) - times[0]) / PACE + 1e-6) + 1;
-  if (count < STRETCH) return { far: 0, regular: 0 };
-  const ways = [0, 1].map(side => onEvenClock(places.map(place => place[side]), times, PACE, count));
-  const steps = ways.map(way => bandpass(way.map((place, i) => place - (way[i - 1] ?? place)))), moves = ways.map(bandpass);
-  const far = [], regular = [], clock = Array.from({ length: STRETCH }, (_, i) => i * PACE);
-  for (let start = 0; start + STRETCH <= count; start += STEP) {
-    const part = signal => signal.slice(start, start + STRETCH), sizes = moves.map(part).flat().map(value => value ** 2);
-    far.push(Math.sqrt(sizes.reduce((sum, size) => sum + size) / STRETCH));
-    regular.push(steps.some(step => rateOf(part(step), clock).clarity >= CLEAR));
-  }
-  return { far: median(far), regular: regular.filter(Boolean).length / regular.length };
+  const ways = evenly([0, 1].map(side => places.map(place => place[side])), times);
+  if (ways[0].length < STRETCH) return { far: 0, regular: 0 };
+  const steps = ways.map(way => way.map((place, i) => place - (way[i - 1] ?? place))); // from one picture to the next
+  const [across, down] = ways.map(way => stretchesOf(bandpass(way)));
+  const [right, below] = steps.map(step => stretchesOf(bandpass(step)));
+  const far = across.map((stretch, i) => {
+    return Math.sqrt([...stretch, ...down[i]].reduce((sum, value) => sum + value ** 2, 0) / STRETCH);
+  });
+  const regular = right.filter((stretch, i) => [stretch, below[i]].some(step => rateOf(step, CLOCK).clarity >= CLEAR));
+  return { far: median(far), regular: regular.length / right.length };
 }
 
 const fade = i => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (SMALL - 1));

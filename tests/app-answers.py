@@ -6,6 +6,7 @@ Run it with that project's own Python, and only when the app itself has changed.
 """
 import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from app.live_vitals.estimators.hr_physnet import HRPhysNetV3
 from app.live_vitals.preprocess.face_box import square_padded_box
 from app.live_vitals.preprocess.frames import crop_resize
 from app.live_vitals.signal.hr import hr_from_bvp
-from app.live_vitals.signal.spectral import bandpass
+from app.live_vitals.signal.spectral import bandpass, pos, rgb_trace
 
 FRAMES = 160
 rng = np.random.default_rng(3)
@@ -150,6 +151,28 @@ def head(x, y):
     return np.rint(grey - 9 * colour).astype(np.uint8)
 
 
+# The colour in the middle of a face, red, green and blue, in each of 320 pictures.
+def skin(rate=0, light=1.0, noise=0.0):
+    """Skin with a pulse: blood takes most of the green light. If asked, the light changes and the camera adds noise."""
+    now = np.arange(320) / 30
+    beat = np.sin(2 * np.pi * rate / 60 * now) + .3 * np.sin(4 * np.pi * rate / 60 * now + .8)
+    seen = np.array([168, 118, 96]) * (1 + .004 * beat[:, None] * np.array([.33, .77, .53]))
+    return seen * np.reshape(light, (-1, 1)) + noise * np.random.default_rng(5).normal(size=(320, 3))
+
+
+swing = 1 + .06 * np.sin(2 * np.pi * 1.3 * np.arange(320) / 30)
+split = np.round(3 * np.sin(2 * np.pi * np.arange(320) / 24), 2)
+faces = [
+    ("a pulse of 72", skin(72, noise=.02)),
+    ("a pulse of 100 in a light that swings 78 times a minute", skin(100, light=swing, noise=.02)),
+    ("a pulse in noise", skin(84, noise=.3)),
+    ("a pulse in strong noise", skin(84, noise=1.5)),
+    ("a light that swings, without a pulse", skin(light=swing, noise=.02)),
+    ("green and blue change against each other, and red stays halfway", np.stack([0 * split + 100, 100 + split, 100 - split], 1)),
+    ("a picture that never changes", np.full((320, 3), 100.0)),
+    ("nothing but black", np.zeros((320, 3))),
+]
+
 # A clip for the network: a patterned square whose colours rise and fall with a beat of 25 frames.
 beat = [int(v) for v in np.rint(3 * np.sin(2 * np.pi * np.arange(FRAMES) / 25) + 3)]
 frame, y, x, colour = np.ogrid[0:FRAMES, 0:72, 0:72, 0:3]
@@ -172,7 +195,8 @@ def answer_to_list(name, readings):
 
 def answer_to_picture(name, width, height, area):
     crop = crop_resize(picture(width, height), area)
-    return dict(name=name, width=width, height=height, area=area, crop=base64.b64encode(crop.tobytes()).decode())
+    return dict(name=name, width=width, height=height, area=area, middle=rgb_trace(crop[None])[0].tolist(),
+                crop=base64.b64encode(crop.tobytes()).decode())
 
 
 def answer_to_clip():
@@ -194,6 +218,16 @@ def answer_to_way(name, x, y):
                 far=summary["amp_median"], regular=summary["clear_frac"], verdict=VERDICTS[verdict])
 
 
+def answer_to_face(name, colours):
+    colours = np.round(colours, 2)
+    said = [hr_from_bvp(part, 30) for part in np.lib.stride_tricks.sliding_window_view(pos(colours, 30), FRAMES)[::80]]
+    return dict(name=name, colours=colours.tolist(), clarity=[one["confidence"] for one in said],
+                rates=[one["hr_bpm"] if np.isfinite(one["hr_bpm"]) else None for one in said])
+
+
+# How far apart the app's page lets PhysNet and POS be before it warns.
+page = (Path(sys.argv[1]) / "app/live_vitals/web/static/capture.js").read_text(encoding="utf-8")
+
 answers = dict(
     waves=[answer_to_wave(*one) for one in waves],
     lists=[answer_to_list(*one) for one in lists],
@@ -208,6 +242,8 @@ answers = dict(
     paces=[dict(pace=pace, verdict=VERDICTS[rate_verdict(pace)[0]]) for pace in paces],
     filtered=[round(float(v), 9) for v in bandpass(np.arange(200) % 37 % 11, 30)],
     ways=[answer_to_way(*one) for one in ways],
+    faces=[answer_to_face(*one) for one in faces],
+    agree_within=float(re.search(r"AGREEMENT_BPM = ([\d.]+);", page)[1]),
     motion_limits=dict(far=config.MOTION_REJECT_PX, far_if_regular=config.MOTION_PERIODIC_PX, regular=config.MOTION_PERIODIC_SHARE),
 )
 text = json.dumps(answers).replace('{"name"', '\n{"name"').replace('], "', '],\n"')

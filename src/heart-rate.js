@@ -23,14 +23,14 @@ export function rateOf(values, times) {
 
   // How strong each rhythm is, from the slowest to the fastest, with the wave faded out towards both ends.
   const faded = wave.map((value, i) => (value - mean) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (count - 1))));
-  const step = 1 / (pace * count * FINER); // beats a second from one rhythm to the next
+  const fine = count * FINER, circle = Array.from({ length: fine }, (_, i) => Math.cos(2 * Math.PI * i / fine));
+  const step = 1 / (pace * fine); // beats a second from one rhythm to the next
   const first = Math.ceil(SLOWEST / step - 1e-9), last = Math.floor(FASTEST / step + 1e-9), power = [];
   for (let k = first; k <= last; k++) {
     let across = 0, up = 0;
     for (let i = 0; i < count; i++) {
-      const angle = 2 * Math.PI * k * i / (count * FINER);
-      across += faded[i] * Math.cos(angle);
-      up += faded[i] * Math.sin(angle);
+      across += faded[i] * circle[k * i % fine];
+      up += faded[i] * circle[(k * i + fine / 4) % fine]; // a quarter further round the circle
     }
     power.push(across ** 2 + up ** 2);
   }
