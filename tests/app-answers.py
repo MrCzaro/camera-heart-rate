@@ -1,0 +1,132 @@
+"""Saves what the CRVSE project's Python app answers to made-up signals. The tests hold this page's arithmetic to it.
+
+    python tests/app-answers.py <folder of the CRVSE project> tests/app-answers.json
+
+Run it with that project's own Python, and only when the app itself has changed.
+"""
+import base64
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+import torch
+from app.live_vitals.estimators.base import aggregate_windows
+from app.live_vitals.estimators.hr_physnet import HRPhysNetV3
+from app.live_vitals.preprocess.face_box import square_padded_box
+from app.live_vitals.preprocess.frames import crop_resize
+from app.live_vitals.signal.hr import hr_from_bvp
+
+FRAMES = 160
+rng = np.random.default_rng(3)
+
+
+def pulse(rate, fps, echo=0.3, noise=0.0, drift=0.0, offset=0.0):
+    """A pulse wave: a beat with its weaker echo, and if asked noise, a slow drift and an offset."""
+    beat = 2 * np.pi * rate / 60 * np.arange(FRAMES) / fps
+    wave = np.sin(beat) + echo * np.sin(2 * beat + 0.8) + noise * rng.normal(size=FRAMES)
+    return wave + drift * np.linspace(0, 1, FRAMES) ** 2 + offset
+
+
+# Each wave: its name, the frames a second, the values.
+waves = [
+    ("a clear pulse of 72", 30, pulse(72, 30)),
+    ("a slow pulse of 48", 30, pulse(48, 30)),
+    ("a fast pulse of 165", 30, pulse(165, 30)),
+    ("a phone's 24.3 frames a second", 24.3, pulse(66, 24.3)),
+    ("an echo stronger than the beat", 30, pulse(60, 30, echo=1.4)),
+    ("a pulse in noise", 30, pulse(84, 30, noise=1.2)),
+    ("a pulse in strong noise", 30, pulse(84, 30, noise=3.0)),
+    ("noise alone", 30, pulse(0, 30, echo=0, noise=1.0)),
+    ("a pulse high above zero, with a drift", 30, pulse(72, 30, drift=2.0, offset=500)),
+    ("a drift alone", 30, pulse(0, 30, echo=0, drift=5.0)),
+    ("a rhythm too slow for a heart", 30, pulse(33, 30, echo=0)),
+    ("a rhythm too fast for a heart", 30, pulse(186, 30, echo=0)),
+    ("a pulse close to the slowest", 30, pulse(43, 30, echo=0)),
+    ("nothing at all", 30, np.zeros(FRAMES)),
+]
+
+# Each list: its name, the rates and how clear each was. A rate of None is a stretch without a readable rhythm.
+lists = [
+    ("ten that agree", [(72.1, .9), (71.8, .92), (72.4, .88), (72, .91), (71.9, .9), (72.2, .93), (72.3, .9), (71.7, .89), (72, .9), (72.5, .87)]),
+    ("two far off among ten", [(72.1, .9), (144.2, .8), (72.4, .88), (72, .91), (36.5, .7), (72.2, .93), (72.3, .9), (71.7, .89), (72, .9), (72.5, .87)]),
+    ("three, the fewest that count", [(64, .8), (65, .7), (66.5, .9)]),
+    ("two", [(64, .8), (65, .9)]),
+    ("three, one too unclear", [(64, .8), (65, .64), (66, .9)]),
+    ("clear enough by a hair", [(64, .65), (65, .65), (66, .65)]),
+    ("fewer than half usable", [(70, .9), (70.5, .8), (71, .85), (110, .3), (95, .4), (120, .2), (50, .5)]),
+    ("half usable", [(70, .9), (70.5, .8), (71, .85)] + [(None, 0)] * 3),
+    ("a quarter usable", [(70, .9), (70.5, .8), (71, .85)] + [(None, 0)] * 9),
+    ("less than a quarter usable", [(70, .9), (70.5, .8), (71, .85)] + [(None, 0)] * 10),
+    ("no rhythm anywhere", [(None, 0)] * 5),
+    ("none tried", []),
+    ("rates all over the place", [(50, .8), (62, .8), (75, .8), (90, .8), (104, .8), (118, .8)]),
+    ("rates almost all over the place", [(50, .8), (60, .8), (68, .8), (78, .8), (86, .8), (96, .8)]),
+    ("a steady climb", [(60, .8), (63, .8), (66, .8), (69, .8), (72, .8), (75, .8), (78, .8), (81, .8), (84, .8), (87, .8)]),
+    ("two just near enough to the rest", [(70, .9), (70.2, .9), (70.4, .9), (70.6, .9), (73.4, .9), (73.4, .9)]),
+    ("two just too far from the rest", [(70, .9), (70.2, .9), (70.4, .9), (70.6, .9), (73.6, .9), (73.6, .9)]),
+    ("one far off among rates that vary", [(66, .9), (68, .9), (70, .9), (72, .9), (74, .9), (82, .9)]),
+]
+
+# Where the face was in twelve looks, as shares of the picture: left, top, right, bottom.
+looks = [[round(float(v), 4) for v in (.39 + a, .28 + b, .58 + a + c, .62 + b)]
+         for a, b, c in rng.normal(0, .004, (12, 3))]
+looks[4] = [.05, .1, .2, .3]  # one look went wrong
+
+# Pictures made by a rule that needs only whole numbers, so that JavaScript paints the same ones.
+def picture(width, height):
+    y, x, colour = np.mgrid[0:height, 0:width, 0:3]
+    return ((x * 7 + y * 13 + colour * 31 + (x * y >> 3)) & 255).astype(np.uint8)
+
+
+pictures = [
+    ("a face in the middle", 640, 480, [.25, .2, .75, .7]),
+    ("a face at the edge", 640, 480, [-.1, .55, .3, 1.05]),
+    ("a face far away", 640, 480, [.42, .4, .6, .58]),
+    ("a wide picture", 1280, 720, [.3, .1, .72, .52]),
+]
+
+# A clip for the network: a patterned square whose colours rise and fall with a beat of 25 frames.
+beat = [int(v) for v in np.rint(3 * np.sin(2 * np.pi * np.arange(FRAMES) / 25) + 3)]
+frame, y, x, colour = np.ogrid[0:FRAMES, 0:72, 0:72, 0:3]
+clip = 60 + 40 * colour + (7 * x + 11 * y + 13 * colour) % 64 + np.array(beat)[frame] * np.array([1, 3, 2])[colour]
+
+
+def answer_to_wave(name, fps, wave):
+    wave = [round(float(v), 4) for v in wave]
+    said = hr_from_bvp(wave, fps)
+    return dict(name=name, fps=fps, wave=wave, clarity=said["confidence"],
+                rate=said["hr_bpm"] if np.isfinite(said["hr_bpm"]) else None)
+
+
+def answer_to_list(name, readings):
+    readable = [r for r in readings if r[0] is not None]
+    said = aggregate_windows("heart_rate", "bpm", [r[0] for r in readable], [r[1] for r in readable],
+                             [np.zeros(1)] * len(readable), 30, max(len(readings), 1))
+    return dict(name=name, readings=readings, status=said.status, rate=said.value if np.isfinite(said.value) else None)
+
+
+def answer_to_picture(name, width, height, area):
+    crop = crop_resize(picture(width, height), area)
+    return dict(name=name, width=width, height=height, area=area, crop=base64.b64encode(crop.tobytes()).decode())
+
+
+def answer_to_clip():
+    # The app averages the colours in 32 bits, which for this pattern is off by 0.4 of 255. In 64 bits it is exact.
+    level = (clip - clip.mean((0, 1, 2))) / (clip.std((0, 1, 2)) + 1e-6)
+    with torch.no_grad():
+        wave = HRPhysNetV3()._load()(torch.from_numpy(level).permute(3, 0, 1, 2).float()[None])[0].numpy()
+    return dict(beat=beat, wave=[round(float(v), 6) for v in wave])
+
+
+answers = dict(
+    waves=[answer_to_wave(*one) for one in waves],
+    lists=[answer_to_list(*one) for one in lists],
+    looks=looks,
+    area=list(square_padded_box(looks)),
+    pictures=[answer_to_picture(*one) for one in pictures],
+    clip=answer_to_clip(),
+)
+text = json.dumps(answers).replace('{"name"', '\n{"name"').replace('], "', '],\n"')
+Path(sys.argv[2]).write_text(text + "\n", encoding="utf-8", newline="\n")
