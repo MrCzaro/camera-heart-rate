@@ -7,20 +7,19 @@ import { takeReading } from "./reading.js";
 
 const main = document.querySelector("main"), video = document.querySelector("video");
 const frame = document.querySelector(".face"), chest = document.querySelector(".torso");
-const number = document.querySelector(".pulse b");
-const now = { phase: "start", problem: "", pulse: "none", why: "none" }; // what the page shows
+const numbers = { pulse: document.querySelector(".pulse b"), pos: document.querySelector(".pos b") };
+const now = { phase: "start", problem: "", pulse: "none", pos: "none", why: "none" }; // what the page shows
 let stop; // ends the reading under way
 
 /** Shows the parts of the page that belong to what has changed and to the rest of `now`, as index.html lists them. */
 function show(news) {
   Object.assign(now, news);
   main.dataset.phase = now.phase;
-  number.className = now.pulse;
-  const fits = (list, value) => !list || list.split(" ").includes(value);
-  for (const part of main.querySelectorAll("[data-show], [data-problem], [data-pulse], [data-why]")) {
-    const { show, problem, pulse, why } = part.dataset;
-    const here = fits(show, now.phase) && fits(problem, now.problem) && fits(pulse, now.pulse) && fits(why, now.why);
-    part.toggleAttribute("hidden", !here);
+  for (const [row, number] of Object.entries(numbers)) number.className = now[row];
+  const listed = { show: now.phase, problem: now.problem, pulse: now.pulse, pos: now.pos, why: now.why };
+  for (const part of main.querySelectorAll(Object.keys(listed).map(name => `[data-${name}]`))) {
+    const fits = ([name, value]) => part.dataset[name]?.split(" ").includes(value) ?? true;
+    part.toggleAttribute("hidden", !Object.entries(listed).every(fits));
   }
   // Someone using the keyboard goes on from the button that replaced the one they pressed.
   const at = document.activeElement;
@@ -45,13 +44,14 @@ async function start() {
     await takeReading({
       openCamera: () => openCamera(video),
       openPulse,
-      onChange: ({ phase, seconds, face, heartRate, why, final }) => {
-        const last = !heartRate ? "missing" : heartRate.rough ? "rough" : "final";
-        const news = { phase, pulse: final ? last : heartRate ? "so-far" : "none", why: why ?? "none" };
+      onChange: ({ phase, seconds, face, heartRate, pos, why, final }) => {
+        const state = one => !final ? one ? "so-far" : "none" : !one ? "missing" : one.rough ? "rough" : "final";
+        const news = { phase, pulse: state(heartRate), pos: state(pos), why: why ?? "none" };
         if (Object.keys(news).some(part => news[part] !== now[part])) show(news);
         putFrame(face);
         main.style.setProperty("--seconds", seconds);
-        number.textContent = heartRate ? Math.round(heartRate.rate) : "–";
+        numbers.pulse.textContent = heartRate ? Math.round(heartRate.rate) : "–";
+        numbers.pos.textContent = pos ? Math.round(pos.rate) : "–";
       },
       stop: stop.signal,
     });

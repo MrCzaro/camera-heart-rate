@@ -13,7 +13,7 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     const page = await visit(t, { scene: { place: () => [[0.5, 0.5, 1]] }, stuck: true });
     await start(page);
     await page.locator(".pulse b.rough").waitFor({ timeout: 50_000 });
-    assert.equal(await page.locator(".pulse b").innerText(), "72");
+    assert.deepEqual(await page.locator(".pulse b, .pos b.final").allInnerTexts(), ["72", "72"]); // POS needs no network
     await saying(page, "This device can't keep up. Close other apps.");
   });
 
@@ -65,9 +65,10 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     await start(page);
     await saying(page, "You are moving too much.");
     await page.evaluate(() => { // from here on every number the page shows
-      const number = document.querySelector(".pulse b");
       window.shown = [];
-      new MutationObserver(() => window.shown.push(number.textContent)).observe(number, { childList: true });
+      for (const number of document.querySelectorAll(".pulse b, .pos b")) {
+        new MutationObserver(() => window.shown.push(number.textContent)).observe(number, { childList: true });
+      }
     });
     await heading(page, "Too much movement");
     assert.deepEqual(await page.evaluate(() => window.shown.filter(number => number !== "–")), []);
@@ -85,6 +86,7 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     await saying(page, "The camera is slow. More light helps.");
     assert.ok(await page.evaluate(() => window.filmed) < 15);
     await page.locator(".pulse b.missing").waitFor({ timeout: 40_000 });
+    assert.deepEqual(await page.locator(".pulse b, .pos b.missing").allInnerTexts(), ["–", "–"]);
   });
 
   test("a phone held upright is asked to be turned", async t => {

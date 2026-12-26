@@ -1,7 +1,7 @@
 // What the page says when something spoils a reading: what is wrong, while it can still be put right, and no number, or a
 // rough one, at the end.
 import assert from "node:assert/strict";
-import { button, cameraIsOn, check, giveUp, read, says, start, test, visit } from "./visitor.js";
+import { button, cameraIsOn, check, giveUp, read, readPos, says, start, test, visit } from "./visitor.js";
 
 const REASONS = {
   away: "Your face was out of the red frame for a moment.",
@@ -12,6 +12,7 @@ const REASONS = {
   moving: "You are moving too much.",
   device: "This device can't keep up. Close other apps.",
   unclear: "The pulse is unclear. More light and less movement help.",
+  apart: "The two methods disagree by 5 beats or more.",
 };
 
 test("whatever spoils a reading, the page says it at once, until it is put right, and still when the camera is off", async t => {
@@ -30,17 +31,18 @@ test("whatever spoils a reading, the page says it at once, until it is put right
   }
 });
 
-test("a check that fails leaves no number: it goes, and at the end the page says why there is none", async t => {
-  const page = await visit(t), number = page.locator(".pulse b");
+test("a check that fails leaves no number: both go, and at the end the page says why there is none", async t => {
+  const page = await visit(t), numbers = page.locator(".pulse b, .pos b");
   await page.clock.install();
   await start(page);
   await read(page, [70, 71, 72]);
-  assert.equal(await number.innerText(), "71");
+  await readPos(page, [72, 72, 72]);
+  assert.deepEqual(await numbers.allInnerTexts(), ["71", "72"]);
   await check(page, "slow", { refused: true });
-  assert.equal(await number.innerText(), "–");
+  assert.deepEqual(await numbers.allInnerTexts(), ["–", "–"]);
   await page.clock.fastForward(31_000);
   await read(page, [71, 72], { last: true });
-  assert.equal(await number.innerText(), "–");
+  assert.deepEqual(await numbers.allInnerTexts(), ["–", "–"]);
   assert.deepEqual(await says(page), ["No number this time.", REASONS.slow]);
   await page.clock.fastForward(30_000);
   await button(page, "Measure again").waitFor();

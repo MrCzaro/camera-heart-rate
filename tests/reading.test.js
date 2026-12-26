@@ -1,6 +1,7 @@
 // One reading, without a browser: what it shows when, when it ends, and that the camera is off afterwards, whatever
 // happened. The camera and the background work are stand-ins, and the test moves the clock.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { Problem } from "../src/problem.js";
 import { takeReading } from "../src/reading.js";
@@ -57,6 +58,8 @@ test("the camera goes off by itself after a minute", async t => {
   assert.deepEqual([camera.on, pulse.at_work], [false, false]);
 });
 
+const nothing = { heartRate: null, pos: null, why: null, final: false }; // is known yet
+
 test("the minute begins when the face has been found", async t => {
   const { pulse, seen, pass } = await begin(t);
   assert.equal(seen.at(-1).phase, "getting-ready");
@@ -64,11 +67,11 @@ test("the minute begins when the face has been found", async t => {
   pulse.load();
   await settle();
   pass(5);
-  assert.deepEqual(seen.at(-1), { phase: "getting-ready", seconds: 0, face: null, heartRate: null, why: null, final: false });
+  assert.deepEqual(seen.at(-1), { ...nothing, phase: "getting-ready", seconds: 0, face: null });
   const face = [0.3, 0.2, 0.7, 0.6];
   pulse.onFace(face);
   pass(5);
-  assert.deepEqual(seen.at(-1), { phase: "heart-rate", seconds: 5, face, heartRate: null, why: null, final: false });
+  assert.deepEqual(seen.at(-1), { ...nothing, phase: "heart-rate", seconds: 5, face });
 });
 
 test("Stop turns the camera off at once", async t => {
@@ -280,6 +283,78 @@ test("without a number the reason is what took it away, not something that would
   assert.deepEqual(said(reading), ["none", "", "unclear", "so far"]);
   pulse.onLast();
   assert.deepEqual(said(reading), ["none", "", "unclear", "final"]);
+});
+
+/** What the reading says of both numbers now, and the reason why they are rough or missing. */
+function both({ seen }) {
+  const { heartRate, pos, why } = seen.at(-1), word = one => one ? `${one.rate}${one.rough ? " rough" : ""}` : "none";
+  return [word(heartRate), word(pos), why];
+}
+
+test("POS gets a number of its own, by the same rules, from everything it has read so far", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  pulse.onPos([clear(72), clear(74), clear(73)]);
+  assert.deepEqual(both(reading), ["none", "none", null]); // it waits until there is something to compare it with
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  assert.deepEqual(both(reading), ["71", "73", null]);
+  pulse.onPos([clear(72), clear(74)]);
+  assert.deepEqual(both(reading), ["71", "none", null]);
+  pulse.onPos([clear(72), clear(74), clear(73), ...Array(4).fill(unclear(73))]);
+  assert.deepEqual(both(reading), ["71", "73 rough", null]);
+  pulse.onPos([clear(72), unclear(74), unclear(73)]);
+  assert.deepEqual(both(reading), ["71", "none", null]);
+  assert.equal(reading.seen.at(-1).final, false);
+});
+
+test("the checks are about both numbers", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  pulse.onPos([clear(72), clear(72), clear(72)]);
+  pulse.onCheck({ refused: false, why: "second" });
+  assert.deepEqual(both(reading), ["71 rough", "72 rough", "second"]);
+  pulse.onCheck({ refused: true, why: "slow" });
+  assert.deepEqual(both(reading), ["none", "none", "slow"]);
+  pulse.onLast();
+  assert.deepEqual(both(reading), ["none", "none", "slow"]);
+});
+
+test("a device too slow for the network does not spoil POS", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (const one of [clear(71), skipped, clear(72), skipped, skipped, clear(73), skipped]) pulse.onReading(one);
+  pulse.onPos(Array(8).fill(clear(74)));
+  assert.deepEqual(both(reading), ["72 rough", "74", "device"]);
+});
+
+test("if the two are further apart than the Python app allows, both are rough, and that is the reason", async t => {
+  const { agree_within: most } = JSON.parse(readFileSync(new URL("app-answers.json", import.meta.url), "utf8"));
+  const reading = await beginMinute(t), { pulse } = reading, pos = rate => pulse.onPos(Array(3).fill(clear(rate)));
+  for (let i = 0; i < 3; i++) pulse.onReading(clear(70));
+  for (const side of [-1, 1]) {
+    pos(70 + side * most);
+    assert.deepEqual(both(reading), ["70", `${70 + side * most}`, null]);
+    pos(70 + side * (most + 0.1));
+    assert.deepEqual(both(reading), ["70 rough", `${70 + side * (most + 0.1)} rough`, "apart"]);
+  }
+  pulse.onCheck({ refused: false, why: "second" }); // any other reason comes first: it says what helps
+  assert.deepEqual(both(reading), ["70 rough", "75.1 rough", "second"]);
+  pulse.onCheck({ refused: false, why: null });
+  for (let i = 0; i < 4; i++) pulse.onReading(unclear(70));
+  assert.deepEqual(both(reading), ["70 rough", "75.1 rough", "unclear"]);
+});
+
+test("a POS that is itself unsure does not put the first number in doubt", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (let i = 0; i < 3; i++) pulse.onReading(clear(70));
+  pulse.onPos([...Array(3).fill(clear(90)), ...Array(4).fill(unclear(90))]);
+  assert.deepEqual(both(reading), ["70", "90 rough", null]);
+});
+
+test("without a first number there is none from POS either: it is only there to compare", async t => {
+  const reading = await beginMinute(t), { pulse } = reading;
+  for (let i = 0; i < 3; i++) pulse.onReading(unclear(70));
+  pulse.onPos(Array(3).fill(clear(72)));
+  pulse.onLast();
+  assert.deepEqual(both(reading), ["none", "none", "unclear"]);
 });
 
 test("Stop keeps a heart rate that is already there; before that it only ends the reading", async t => {

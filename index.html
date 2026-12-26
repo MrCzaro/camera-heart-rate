@@ -28,7 +28,8 @@
 
 <!-- Parts of the page come and go. data-show lists the phases in which one is shown: start, asking, getting-ready,
      heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, missing;
-     data-why for the reasons why it is rough or missing, as src/checks.js and src/reading.js give them, or none. -->
+     data-why for the reasons why it is rough or missing, as src/checks.js and src/reading.js give them, or none; data-pos
+     for how far the number of POS is. -->
 <main data-phase="start">
   <figure class="picture">
     <video muted playsinline></video>
@@ -175,11 +176,11 @@
         <small class="en">PhysNet v3<span class="roomy" data-pulse="none final missing">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span></small>
         <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final missing">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span></small></p>
     </div>
-    <div class="row check">
+    <div class="row pos">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
-        <small class="en">POS<span class="roomy">, a formula, to compare</span></small>
-        <small class="pl">POS<span class="roomy">, wzór do porównania</span></small></p>
+        <small class="en">POS<span class="roomy" data-pos="none final">, a formula, to compare</span><span data-pos="so-far" hidden>, so far</span><span data-pos="rough" hidden>, rough</span><span data-pos="missing" hidden>, no number</span></small>
+        <small class="pl">POS<span class="roomy" data-pos="none final">, wzór do porównania</span><span data-pos="so-far" hidden>, na razie</span><span data-pos="rough" hidden>, niepewne</span><span data-pos="missing" hidden>, bez wyniku</span></small></p>
     </div>
     <div class="row breath">
       <span class="wave"></span>
@@ -250,8 +251,8 @@
           <span class="pl">Kamera jest wyłączona.</span>
         </p>
         <p class="note" data-show="getting-ready heart-rate breathing done" data-why="none" hidden>
-          <span class="en">POS and breathing come later.</span>
-          <span class="pl">POS i&nbsp;oddech dojdą później.</span>
+          <span class="en">Breathing comes later.</span>
+          <span class="pl">Oddech dojdzie później.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="away" hidden>
           <span class="en">Your face was out of the red frame for a moment.</span>
@@ -284,6 +285,10 @@
         <p class="note" data-show="heart-rate breathing done" data-why="unclear" hidden>
           <span class="en">The pulse is unclear. More light and less movement help.</span>
           <span class="pl">Puls jest niewyraźny. Pomoże więcej światła i&nbsp;mniej ruchu.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="apart" hidden>
+          <span class="en">The two methods disagree by 5 beats or more.</span>
+          <span class="pl">Obie metody różnią się o&nbsp;co najmniej 5&nbsp;uderzeń.</span>
         </p>
       </div>
       <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>

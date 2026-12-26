@@ -11,7 +11,8 @@ import { Problem } from "./problem.js";
  * picture's edge, "moving" for one that does not keep still, null for none. Then it tells `hear.onFace` which part of the
  * picture it will read: left, top, right and bottom, as shares of the picture. It reads so many seconds of pictures and
  * tells `hear.onReading` the rate and the clarity of each stretch, or that it had to be `skipped` because the device is
- * slow, `hear.onCheck` what checks.js makes of all it has seen so far, and `hear.onLast` that there will be no more.
+ * slow, `hear.onPos` those that POS finds in all stretches so far, `hear.onCheck` what checks.js makes of all it has seen
+ * so far, and `hear.onLast` that there will be no more.
  */
 export function openPulse() {
   const reader = inBackground("./reader.js"), lost = new AbortController();

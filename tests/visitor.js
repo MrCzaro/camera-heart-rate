@@ -181,6 +181,10 @@ export const read = (page, rates, { clarity = 0.9, last = false } = {}) => page.
   if (last) window.pulse.onLast();
 }, [rates, clarity, last]);
 
+/** Has the stand-in's POS read these rates so far. */
+export const readPos = (page, rates, { clarity = 0.9 } = {}) =>
+  page.evaluate(readings => window.pulse.onPos(readings), rates.map(rate => ({ rate, clarity })));
+
 /** Has the stand-in's checks find this: whether they refuse the reading, and why. */
 export const check = (page, why, { refused = false } = {}) =>
   page.evaluate(check => window.pulse.onCheck(check), { refused, why });

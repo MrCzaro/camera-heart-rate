@@ -33,16 +33,16 @@ function toButton(box, now, phase) {
 /** During a reading: from the face to the heart rate and to POS, from the chest to breathing. */
 function toNumbers(box) {
   const picture = box(".picture"), face = box(".face"), torso = box(".torso");
-  const pulse = box(".pulse .wave"), check = box(".check .wave"), breath = box(".breath .wave");
+  const pulse = box(".pulse .wave"), pos = box(".pos .wave"), breath = box(".breath .wave");
   const wide = pulse.left > picture.right;
   const run = (from, turn, row) => wide
     ? slant(from.right, from.y, picture.right + 22, row.right, row.y)
     : elbow(from.left, from.y, turn, row.right, row.y);
   const red = run(face, 30, pulse);
-  return path("breath", run(torso, 12, breath)) + path("check", run(face, 30, check))
+  return path("breath", run(torso, 12, breath)) + path("pos", run(face, 30, pos))
     + (wide ? "" : path("gap", red)) // keeps the red line clear of the picture and of the blue one it crosses
     + path("pulse", red)
-    + dot("breath", breath, wide ? 9 : 7) + dot("check", check, wide ? 6 : 5) + dot("pulse", pulse, wide ? 11 : 8);
+    + dot("breath", breath, wide ? 9 : 7) + dot("pos", pos, wide ? 6 : 5) + dot("pulse", pulse, wide ? 11 : 8);
 }
 
 const path = (kind, d) => `<path class="${kind}" d="${d}"/>`;

@@ -16,7 +16,9 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     assert.deepEqual(loaded.filter(request => request.includes("?") || !own.some(start => request.startsWith(start))), []);
     const film = await played(page);
     await page.locator(".pulse b:is(.final, .rough, .missing)").waitFor({ timeout: 50_000 }); // when busy a bit later
-    assertShows(await number(page), 72, await film());
+    const share = await film();
+    assertShows(await number(page, ".pulse"), 72, share);
+    assertShows(await number(page, ".pos"), 72, share);
     const said = await says(page), busy = "This device can't keep up. Close other apps."; // other tests are at work as well
     assert.ok(said.includes("Your heart rate is ready. You can stop.") || said.includes(busy), `${said}`);
     await button(page, "Stop").click();
@@ -43,10 +45,12 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     const film = await played(page);
     await page.locator(".pulse b:is(.so-far, .final, .rough, .missing)").waitFor({ timeout: 60_000 }); // when busy later
     const share = await film();
-    assertShows(await number(page), 100, share);
+    assertShows(await number(page, ".pulse"), 100, share);
+    assertShows(await number(page, ".pos"), 100, share);
     await button(page, "Stop").click();
     await page.getByText("Done. The camera is off.").waitFor();
-    assertShows(await number(page), 100, share);
+    assertShows(await number(page, ".pulse"), 100, share);
+    assertShows(await number(page, ".pos"), 100, share);
   });
 
   test("an empty room gives no number: the page says that it finds no face", async t => {
@@ -70,7 +74,7 @@ async function played(page) {
   };
 }
 
-const number = async page => +await page.locator(".pulse b").innerText();
+const number = async (page, row) => +await page.locator(`${row} b`).innerText();
 
 /** The page shows the pulse of the film, give or take one beat; if the film ran slowly, it may show less, as much less. */
 function assertShows(number, pulse, pace) {

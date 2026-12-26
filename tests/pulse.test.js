@@ -1,6 +1,6 @@
-// The heart rate on the page: the frame around the face, the number as it comes, and a plain word when there is none.
+// The heart rate on the page: the frame around the face, the numbers as they come, and a plain word when there is none.
 import assert from "node:assert/strict";
-import { button, cameraIsOn, frame, read, says, start, test, visit } from "./visitor.js";
+import { button, cameraIsOn, frame, read, readPos, says, start, test, visit } from "./visitor.js";
 
 test("the red frame goes around the part of the picture that is read, and back once the camera is off", async t => {
   const page = await visit(t, { face: [0.1, 0.2, 0.4, 0.6], reducedMotion: "reduce" });
@@ -32,8 +32,66 @@ test("the first number may still change, and says so; the last one is final", as
   assert.deepEqual([await number.innerText(), await source.innerText()], ["73", "PhysNet v3, a neural network"]);
 });
 
+/** The number in a row, and what the page writes below it. */
+const row = async (page, name) => [
+  await page.locator(`.${name} b`).innerText(), await page.locator(`.${name} small:visible`).innerText(),
+];
+
+test("POS gets a smaller number of its own below, which may change as long as the first one", async t => {
+  const page = await visit(t);
+  await start(page);
+  assert.deepEqual(await row(page, "pos"), ["–", "POS, a formula, to compare"]);
+  await read(page, [70, 71, 72]);
+  await readPos(page, [72, 73.4, 74]);
+  assert.deepEqual([await row(page, "pulse"), await row(page, "pos")], [["71", "PhysNet v3, so far"], ["73", "POS, so far"]]);
+  await readPos(page, [72, 73.4, 74, 75]);
+  assert.deepEqual(await row(page, "pos"), ["74", "POS, so far"]);
+  await read(page, [], { last: true });
+  assert.deepEqual(await row(page, "pos"), ["74", "POS, a formula, to compare"]);
+});
+
+test("when POS finds no clear pulse its row says so, and the first number is none the worse", async t => {
+  const page = await visit(t);
+  await page.clock.install();
+  await start(page);
+  await page.clock.fastForward(31_000);
+  await readPos(page, [50, 72, 110], { clarity: 0.3 });
+  await read(page, [70, 71, 72], { last: true });
+  assert.deepEqual(await row(page, "pos"), ["–", "POS, no number"]);
+  assert.deepEqual(await row(page, "pulse"), ["71", "PhysNet v3, a neural network"]);
+  assert.equal((await says(page))[0], "Your heart rate is ready. You can stop.");
+});
+
+test("when the two disagree both are rough, and the page says that this is why", async t => {
+  const page = await visit(t);
+  await page.clock.install();
+  await start(page);
+  await page.clock.fastForward(31_000);
+  await readPos(page, [80, 81, 82]);
+  await read(page, [70, 71, 72], { last: true });
+  assert.deepEqual([await row(page, "pulse"), await row(page, "pos")], [["71", "PhysNet v3, rough"], ["81", "POS, rough"]]);
+  assert.deepEqual(await says(page), ["A rough reading this time.", "The two methods disagree by 5 beats or more."]);
+});
+
+test("only a number that is sure is as dark as the words", async t => {
+  const page = await visit(t), dark = () => page.evaluate(() => ["pulse", "pos"].map(row => {
+    return getComputedStyle(document.querySelector(`.${row} b`)).color === getComputedStyle(document.body).color;
+  }));
+  await start(page);
+  assert.deepEqual(await dark(), [false, false]);
+  await read(page, [70, 71, 72]);
+  await readPos(page, [70, 71, 72]);
+  assert.deepEqual(await dark(), [false, false]);
+  await read(page, [], { last: true });
+  assert.deepEqual(await dark(), [true, true]);
+  await readPos(page, [80, 81, 82]);
+  assert.deepEqual(await dark(), [false, false]);
+  await readPos(page, [50, 72, 110], { clarity: 0.3 });
+  assert.deepEqual(await dark(), [true, false]);
+});
+
 test("the words under the picture say when the heart rate is ready", async t => {
-  const page = await visit(t), later = "POS and breathing come later.";
+  const page = await visit(t), later = "Breathing comes later.";
   await page.clock.install();
   await start(page);
   assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", later]);

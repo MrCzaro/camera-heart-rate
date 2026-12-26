@@ -3,8 +3,8 @@
 A web page that reads your heart rate from your camera in 30 seconds and your breathing in 60. Everything happens
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
-**Where it stands: step 3 of 8.** The page reads the heart rate with a neural network and checks whether the reading can
-be trusted. A second method, POS, and breathing come later.
+**Where it stands: step 4 of 8.** The page reads the heart rate in two ways, with a neural network and with a formula,
+and checks whether the reading can be trusted. Breathing comes later.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
@@ -26,6 +26,12 @@ Then open the address it prints. Only your own computer can reach it.
 4. The strongest rhythm in a wave is one reading. In 30 seconds the page takes up to ten and shows the middle one. If
    fewer than half of them are clear, it calls the number rough; with too few, it shows none.
 
+The smaller number below comes from POS, a [formula](https://doi.org/10.1109/TBME.2016.2609282) from 2017 that has
+learned nothing. It takes only the average colour in the middle of each small picture. A heartbeat changes the green in it
+more than the red, while a lamp or a movement changes all colours alike, so the right mixture of the three keeps mostly
+the pulse. Its rate is then read in the same way. It is there to compare: when both are sure and still differ, something
+is off. That they agree is a good sign but no proof, as both see the same pictures.
+
 The arithmetic is that of the project's own app in Python, and the tests compare the two. One thing is new: when a busy
 computer hands over pictures late, or loses some, the page allows for the time each one was really taken.
 
@@ -43,6 +49,7 @@ still put it right.
 | The picture is wider than high | it is not, as on a phone held upright | |
 | Your pulse is clear: 10 readings in 30 seconds | fewer than half of them are, or they lie far apart | fewer than 3 are |
 | Your device keeps up | it loses more than a tenth of the pictures, or has time for fewer than half of the readings | it loses more than a third, or has time for fewer than 3 readings |
+| The two methods agree | POS is sure of its number too, and it is more than 5 beats away | |
 
 The 30 seconds begin only when your face fits in the picture, with some room around it, and keeps still for a moment.
 
@@ -82,12 +89,14 @@ long as a real one, so give them a minute.
 | `src/background.js` | keeps the work in the background under the page's own rules |
 | `src/face.js` | which part of the picture is read, and how it is made small |
 | `src/heart-rate.js` | from pulse waves to one heart rate, or none |
+| `src/pos.js` | the second method: from the colour of your skin to pulse waves |
 | `src/checks.js` | whether the reading can be trusted, and if not, why |
 | `src/motion.js` | how much the head moves |
 | `src/bandpass.js` | keeps only the rhythms a heart could have |
+| `src/stretches.js` | cuts what was measured into stretches of about 5 seconds |
 | `src/median.js` | the middle one of several numbers |
 | `src/problem.js` | the reasons why a reading can't start or go on |
-| `src/lines.js` | draws the line from the face to the number |
+| `src/lines.js` | draws the lines from the picture to the numbers |
 | `src/language.js` | switches between English and Polish |
 | `tools/serve.js` | shows the page on your own computer |
 | `tools/to-onnx.py` | turned the network into a file that browsers can run |

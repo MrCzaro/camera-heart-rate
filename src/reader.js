@@ -6,9 +6,9 @@ import { fits, held, judge, LOOKS } from "./checks.js";
 import { areaOf, placesOf, shrinker } from "./face.js";
 import { rateOf } from "./heart-rate.js";
 import { motionOf, tracker } from "./motion.js";
+import { colourOf, posOf } from "./pos.js";
+import { STEP, STRETCH, stretchesIn } from "./stretches.js";
 
-// As in the CRVSE project's Python app, whose accuracy was measured.
-const STRETCH = 160, STEP = 80; // pictures the network looks at together, and from one stretch to the next
 const PICTURE_WITHIN = 2000; // ms: a camera that gives no picture for so long has stopped
 
 const at = path => new URL(path, import.meta.url).href;
@@ -32,12 +32,15 @@ onmessage = async ({ data: { pictures, seconds } }) => {
   tell("onFace", area);
 
   const small = []; // the last pictures, for the network
-  const times = [], places = [], looks = []; // when each picture was taken, where the head was, and who was there
+  const times = [], places = [], colours = []; // when each picture was taken, where the head was in it, and its colour
+  const looks = []; // who was there
+  let compared = []; // what POS has read
   for (let picture = await next(), start = picture.time; picture.time - start <= seconds; picture = await next()) {
     if (picture.image.width !== width) return tell("onProblem", "away"); // someone has turned their phone
     small.push(shrink(picture.image.data));
     times.push(picture.time);
     places.push(follow(small.at(-1)));
+    colours.push(colourOf(small.at(-1)));
     const look = picture.time - start >= looks.length * seconds / LOOKS, full = small.length === STRETCH;
     if (look) looks.push(facesIn(picture));
     if (full) {
@@ -45,9 +48,11 @@ onmessage = async ({ data: { pictures, seconds } }) => {
       small.splice(0, STEP);
     }
     if (look || full) check();
+    if (stretchesIn(picture.time - start) > compared.length) compare();
   }
   camera.cancel(); // nothing more is needed from it
   check(true);
+  compare();
   await reading;
   tell("onLast");
 
@@ -56,6 +61,11 @@ onmessage = async ({ data: { pictures, seconds } }) => {
     // These two spoil breathing as well, so there is nothing to go on for. Movement may still settle until the end.
     if (news.refused && (news.why === "away" || news.why === "moving" && over)) tell("onProblem", news.why);
     else tell("onCheck", news);
+  }
+
+  function compare() {
+    compared = posOf(colours, times);
+    tell("onPos", compared);
   }
 };
 

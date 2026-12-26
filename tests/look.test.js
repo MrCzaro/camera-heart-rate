@@ -1,7 +1,7 @@
 // How the page looks: it fits, the lines go where they should, and its light stays steady while the camera is on.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { button, check, giveUp, read, start, test, visit } from "./visitor.js";
+import { button, check, giveUp, read, readPos, start, test, visit } from "./visitor.js";
 
 // Heights are what the browser's own bars leave free.
 describe("fits", { concurrency: 3 }, () => {
@@ -31,6 +31,7 @@ describe("fits", { concurrency: 3 }, () => {
         };
         const done = page.locator("[data-show=done]:visible").first();
         await start(page);
+        await readPos(page, [127, 128, 129]);
         await read(page, [127, 128, 129]);
         await check(page, "unclear"); // the reason that takes the most words
         await fits();
@@ -99,7 +100,7 @@ for (const [device, width, height] of [["a laptop", 1440, 800], ["a phone", 393,
     assert.deepEqual(await lineEnds(page, "pulse", ".face", ".go:not([hidden])"), ["touches", "touches"]);
     await start(page);
     assert.deepEqual(await lineEnds(page, "pulse", ".face", ".pulse .wave"), ["touches", "touches"]);
-    assert.deepEqual(await lineEnds(page, "check", ".face", ".check .wave"), ["touches", "touches"]);
+    assert.deepEqual(await lineEnds(page, "pos", ".face", ".pos .wave"), ["touches", "touches"]);
     assert.deepEqual(await lineEnds(page, "breath", ".torso", ".breath .wave"), ["touches", "touches"]);
   });
 }
@@ -152,7 +153,8 @@ test("the page's own light stays steady during a reading: it shines on the visit
   const light = [];
   for (const seconds of [2, 10, 10, 12, 14]) { // 48 in all: the rest of the minute is for the pictures themselves
     await page.clock.fastForward(seconds * 1000);
-    if (light.length) await read(page, [70, 71, 72]); // after the first look the number comes
+    if (light.length) await read(page, [70, 71, 72]); // after the first look the numbers come
+    if (light.length) await readPos(page, [70, 71, 72]);
     const picture = await page.screenshot({ mask: [page.locator("video")], maskColor: "#777" });
     light.push(await page.evaluate(brightness, picture.toString("base64")));
   }
