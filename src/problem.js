@@ -1,0 +1,11 @@
+/**
+ * Why a reading could not start or go on. `why` is one of: blocked, missing, busy or unsupported, for a camera that gives
+ * no picture; lost, when it went away; left, when the visitor did; faceless, when no face was found; failed, when the
+ * work in the background did not load or broke.
+ */
+export class Problem extends Error {
+  constructor(why) {
+    super(`No reading: ${why}`);
+    this.why = why;
+  }
+}

@@ -2,9 +2,15 @@
 import assert from "node:assert/strict";
 import { button, test, visit } from "./visitor.js";
 
-/** Every line of words a visitor can see. */
-const lines = async page =>
-  (await page.locator("body").innerText()).split("\n").map(line => line.trim()).filter(Boolean);
+/** Every piece of text a visitor can see. */
+const texts = page => page.evaluate(() => {
+  const texts = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const { data, parentElement } = walker.currentNode;
+    if (data.trim() && parentElement.checkVisibility()) texts.push(data.trim());
+  }
+  return texts;
+});
 
 test("opens in English, ready to start", async t => {
   const page = await visit(t);
@@ -15,15 +21,17 @@ test("opens in English, ready to start", async t => {
 
 test("one switch turns every word Polish, and back", async t => {
   const page = await visit(t);
-  const english = await lines(page);
+  // Also the words that come up only later: during a reading, or when something goes wrong.
+  await page.evaluate(() => document.querySelectorAll("[hidden]").forEach(part => part.removeAttribute("hidden")));
+  const english = await texts(page);
   await page.getByRole("button", { name: "Polski" }).click();
-  const polish = await lines(page);
+  const polish = await texts(page);
   assert.equal(await page.title(), "Tętno z kamery");
   assert.ok(polish.includes("Włącz kamerę"));
-  const same = polish.filter(line => english.includes(line) && line !== "Start"); // "Start" is a Polish word too
-  assert.deepEqual(same, []);
+  const same = new Set(polish.filter(text => english.includes(text) && /\p{L}{3}/u.test(text))); // numbers and signs may be
+  assert.deepEqual([...same], ["PhysNet v3", "POS", "Start", "CRVSE"]); // three names, and "Start" is a Polish word too
   await page.getByRole("button", { name: "English" }).click();
-  assert.deepEqual(await lines(page), english);
+  assert.deepEqual(await texts(page), english);
 });
 
 test("a link can open the page in Polish, and nothing is stored to remember it", async t => {

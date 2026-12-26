@@ -1,7 +1,7 @@
 // How the page looks: it fits, the lines go where they should, and its light stays steady while the camera is on.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { button, start, test, visit } from "./visitor.js";
+import { button, read, start, test, visit } from "./visitor.js";
 
 // Heights are what the browser's own bars leave free.
 describe("fits", { concurrency: 3 }, () => {
@@ -23,13 +23,25 @@ describe("fits", { concurrency: 3 }, () => {
         };
         assert.deepEqual(await faults(page), []);
         assert.ok(await bottom(".go:visible") <= height, `the start button ends at ${await bottom(".go:visible")}`);
+        const fits = async () => {
+          assert.deepEqual(await faults(page), []);
+          for (const part of [".picture", "#stop", ".station.last"]) {
+            assert.ok(await bottom(part) <= height, `${part} ends at ${await bottom(part)}, the window at ${height}`);
+          }
+        };
+        const done = page.locator("[data-show=done]:visible").first();
         await start(page);
-        assert.deepEqual(await faults(page), []);
-        for (const part of [".picture", "#stop", ".station.last"]) {
-          assert.ok(await bottom(part) <= height, `${part} ends at ${await bottom(part)}, the window at ${height}`);
-        }
+        await read(page, [127, 128, 129]);
+        await fits();
         await page.clock.fastForward(60_000);
-        await page.locator("[data-show=done]:visible").first().waitFor();
+        await done.waitFor();
+        assert.deepEqual(await faults(page), []);
+        await start(page);
+        await page.clock.fastForward(31_000);
+        await read(page, [], { last: true }); // no number: the longest words come then
+        await fits();
+        await page.clock.fastForward(29_000);
+        await done.waitFor();
         assert.deepEqual(await faults(page), []);
         await start(page);
         await page.evaluate(() => window.tracks.at(-1).dispatchEvent(new Event("ended")));
@@ -45,9 +57,10 @@ const drawn = page => page.evaluate(() => new Promise(drawn => {
   requestAnimationFrame(() => requestAnimationFrame(drawn));
 }));
 
-/** What is wrong with the page as drawn: a need to scroll sideways, words over other words, or a line through words. */
+/** What is wrong with the page as drawn: words outside its margins, words over other words, or a line through words. */
 const faults = page => drawn(page).then(() => page.evaluate(() => {
   const faults = [], sideways = document.documentElement.scrollWidth - innerWidth;
+  const margin = parseFloat(getComputedStyle(document.querySelector("header")).paddingLeft) - 2;
   if (sideways > 0) faults.push(`${sideways} px too wide`);
   const words = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -55,6 +68,7 @@ const faults = page => drawn(page).then(() => page.evaluate(() => {
     const around = node.parentElement.getBoundingClientRect(); // a large digit's own box is far taller than the digit
     range.selectNodeContents(node);
     if (text) for (const { left, right, top, bottom } of range.getClientRects()) {
+      if (left < margin || right > document.body.clientWidth - margin) faults.push(`"${text}" outside the margins`);
       words.push([text, { left, right, top: Math.max(top, around.top), bottom: Math.min(bottom, around.bottom) }]);
     }
   }
@@ -135,6 +149,7 @@ test("the page's own light stays steady during a reading: it shines on the visit
   const light = [];
   for (const seconds of [2, 10, 10, 12, 14]) { // 48 in all: the rest of the minute is for the pictures themselves
     await page.clock.fastForward(seconds * 1000);
+    if (light.length) await read(page, [70, 71, 72]); // after the first look the number comes
     const picture = await page.screenshot({ mask: [page.locator("video")], maskColor: "#777" });
     light.push(await page.evaluate(brightness, picture.toString("base64")));
   }

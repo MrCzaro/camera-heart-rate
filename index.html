@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="only light">
 <!-- With this line the browser itself refuses to load or send anything beyond this page's own files. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <title>Camera heart rate</title>
 <meta name="description" content="Your heart rate from your camera, worked out inside your browser. Your video stays on your device.">
 <link rel="icon" href="icon.svg">
@@ -26,7 +26,8 @@
   </button>
 </header>
 
-<!-- data-show lists the phases in which a part is shown: start, asking, heart-rate, breathing, done, problem. -->
+<!-- Parts of the page come and go. data-show lists the phases in which one is shown: start, asking, getting-ready,
+     heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, unclear. -->
 <main data-phase="start">
   <figure class="picture">
     <video muted playsinline></video>
@@ -89,8 +90,8 @@
       </div>
       <div data-problem="unsupported" hidden>
         <h2>
-          <span class="en">This browser can't open the camera</span>
-          <span class="pl">Ta przeglądarka nie włączy kamery</span>
+          <span class="en">This browser can't take a reading</span>
+          <span class="pl">Ta przeglądarka nie wykona pomiaru</span>
         </h2>
         <p class="en">Open this page in Chrome or Edge.</p>
         <p class="pl">Otwórz tę stronę w&nbsp;Chrome albo Edge.</p>
@@ -111,6 +112,22 @@
         <p class="en">The camera turns off when you leave this page. Stay here for the whole minute.</p>
         <p class="pl">Kamera wyłącza się, gdy opuszczasz tę stronę. Zostań na niej przez całą minutę.</p>
       </div>
+      <div data-problem="faceless" hidden>
+        <h2>
+          <span class="en">No face found</span>
+          <span class="pl">Nie widzę twarzy</span>
+        </h2>
+        <p class="en">Sit facing the camera with light on your face, then try again.</p>
+        <p class="pl">Usiądź przodem do kamery, ze światłem na twarzy, i&nbsp;spróbuj ponownie.</p>
+      </div>
+      <div data-problem="failed" hidden>
+        <h2>
+          <span class="en">Something went wrong</span>
+          <span class="pl">Coś poszło nie tak</span>
+        </h2>
+        <p class="en">Check your internet connection and try again.</p>
+        <p class="pl">Sprawdź połączenie z&nbsp;internetem i&nbsp;spróbuj ponownie.</p>
+      </div>
     </div>
     <button class="go" type="button" data-show="start">
       <span class="en">Start the camera</span>
@@ -126,12 +143,12 @@
     </button>
   </section>
 
-  <section class="numbers" data-show="heart-rate breathing done" hidden>
+  <section class="numbers" data-show="getting-ready heart-rate breathing done" hidden>
     <div class="row pulse">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
-        <small class="en">PhysNet v3<span class="roomy">, a neural network</span></small>
-        <small class="pl">PhysNet v3<span class="roomy">, sieć neuronowa</span></small></p>
+        <small class="en">PhysNet v3<span class="roomy" data-pulse="none final unclear">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span></small>
+        <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final unclear">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span></small></p>
     </div>
     <div class="row check">
       <span class="wave"></span>
@@ -159,28 +176,56 @@
           <span class="en">If your browser asks, choose Allow.</span>
           <span class="pl">Jeśli przeglądarka zapyta, wybierz Zezwól.</span>
         </p>
+        <p data-show="getting-ready" hidden>
+          <span class="en">Getting ready. Look at the camera.</span>
+          <span class="pl">Przygotowuję pomiar. Patrz w&nbsp;kamerę.</span>
+        </p>
         <p data-show="heart-rate" hidden>
-          <span class="en">Keep your face in the red square and hold still.</span>
+          <span class="en">Keep your face in the red frame and hold still.</span>
           <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
         </p>
-        <p data-show="breathing" hidden>
-          <span class="en">Stay a little longer for breathing.</span>
-          <span class="pl">Jeszcze chwila, teraz oddech.</span>
+        <p data-show="breathing" data-pulse="none so-far" hidden>
+          <span class="en">Almost ready. Hold still.</span>
+          <span class="pl">Już prawie. Nie ruszaj się.</span>
         </p>
-        <p data-show="done" hidden>
+        <p data-show="breathing" data-pulse="final" hidden>
+          <span class="en">Your heart rate is ready. You can stop.</span>
+          <span class="pl">Tętno gotowe. Możesz zakończyć.</span>
+        </p>
+        <p data-show="breathing" data-pulse="rough" hidden>
+          <span class="en">A rough reading this time.</span>
+          <span class="pl">Tym razem wynik jest niepewny.</span>
+        </p>
+        <p data-show="breathing" data-pulse="unclear" hidden>
+          <span class="en">No clear pulse this time.</span>
+          <span class="pl">Tym razem puls był zbyt słaby.</span>
+        </p>
+        <p data-show="done" data-pulse="none so-far final" hidden>
           <span class="en">Done. The camera is off.</span>
           <span class="pl">Gotowe. Kamera jest wyłączona.</span>
+        </p>
+        <p data-show="done" data-pulse="rough" hidden>
+          <span class="en">A rough reading this time. The camera is off.</span>
+          <span class="pl">Tym razem wynik jest niepewny. Kamera jest wyłączona.</span>
+        </p>
+        <p data-show="done" data-pulse="unclear" hidden>
+          <span class="en">No clear pulse this time. The camera is off.</span>
+          <span class="pl">Tym razem puls był zbyt słaby. Kamera jest wyłączona.</span>
         </p>
         <p data-show="problem" hidden>
           <span class="en">The camera is off.</span>
           <span class="pl">Kamera jest wyłączona.</span>
         </p>
-        <p class="note" data-show="heart-rate breathing done" hidden>
-          <span class="en">Nothing is measured yet: for now this page only turns the camera on and off.</span>
-          <span class="pl">Na razie bez pomiaru: strona tylko włącza i&nbsp;wyłącza kamerę.</span>
+        <p class="note" data-show="getting-ready heart-rate breathing done" data-pulse="none so-far final" hidden>
+          <span class="en">POS and breathing come later.</span>
+          <span class="pl">POS i&nbsp;oddech dojdą później.</span>
+        </p>
+        <p class="note" data-show="breathing done" data-pulse="rough unclear" hidden>
+          <span class="en">More light on your face helps.</span>
+          <span class="pl">Pomoże więcej światła na twarzy.</span>
         </p>
       </div>
-      <button class="go" id="stop" type="button" data-show="heart-rate breathing" hidden>
+      <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>
         <span class="en">Stop</span>
         <span class="pl">Zatrzymaj</span>
       </button>
@@ -190,7 +235,7 @@
       </button>
     </div>
     <div class="track" aria-hidden="true">
-      <span class="fill" data-show="heart-rate breathing done" hidden></span>
+      <span class="fill" data-show="getting-ready heart-rate breathing done" hidden></span>
       <span class="station first">Start</span>
       <span class="station half"><span class="en">Heart rate</span><span class="pl">Tętno</span><span class="roomy">, 30 s</span></span>
       <span class="station last"><span class="en">Breathing</span><span class="pl">Oddech</span><span class="roomy">, 60 s</span></span>

@@ -1,6 +1,8 @@
-// One reading, without a browser: when it ends, and that the camera is off afterwards, whatever happened.
+// One reading, without a browser: what it shows when, when it ends, and that the camera is off afterwards, whatever
+// happened. The camera and the background work are stand-ins, and the test moves the clock.
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
+import { Problem } from "../src/problem.js";
 import { takeReading } from "../src/reading.js";
 
 /** A stand-in camera that remembers whether it is on. */
@@ -9,36 +11,71 @@ function standInCamera() {
   return { on: true, lost: gone.signal, close() { this.on = false; }, unplug: reason => gone.abort(reason) };
 }
 
+/** Stands in for the face finder and the network: the test says what they load, find and read. */
+function standInPulse() {
+  const loading = Promise.withResolvers(), broken = new AbortController();
+  return {
+    at_work: true, loaded: loading.promise, lost: broken.signal,
+    load: loading.resolve, fail: reason => broken.abort(reason),
+    watch(pictures, seconds, hear) { Object.assign(this, hear); },
+    close() { this.at_work = false; },
+  };
+}
+
 /** Starts a reading with a clock that the test moves by hand. */
 async function begin(t, { camera = standInCamera(), openCamera = async () => camera } = {}) {
   mock.timers.enable({ apis: ["setInterval", "Date"] });
   t.after(() => mock.timers.reset());
-  const stop = new AbortController(), seen = [];
-  const reading = takeReading({ openCamera, stop: stop.signal, onProgress: seconds => seen.push(seconds) });
+  const stop = new AbortController(), seen = [], pulse = standInPulse();
+  const reading = takeReading({
+    openCamera, openPulse: () => pulse, stop: stop.signal, onChange: now => seen.push({ ...now }),
+  });
   const outcome = reading.then(() => "finished", reason => reason);
   await settle();
   const pass = seconds => mock.timers.tick(seconds * 1000);
-  return { camera, seen, outcome, pass, stop: reason => stop.abort(reason) };
+  return { camera, pulse, seen, outcome, pass, stop: reason => stop.abort(reason) };
+}
+
+/** Starts a reading and goes on to where the face has been found, so that the minute begins. */
+async function beginMinute(t) {
+  const reading = await begin(t);
+  reading.pulse.load();
+  await settle();
+  reading.pulse.onFace([0.3, 0.2, 0.7, 0.6]);
+  return reading;
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test("the camera goes off by itself after a minute", async t => {
-  const { camera, outcome, pass } = await begin(t);
+  const { camera, pulse, outcome, pass } = await beginMinute(t);
   pass(59);
   await settle();
   assert.equal(camera.on, true);
   pass(1);
   assert.equal(await outcome, "finished");
-  assert.equal(camera.on, false);
+  assert.deepEqual([camera.on, pulse.at_work], [false, false]);
+});
+
+test("the minute begins when the face has been found", async t => {
+  const { pulse, seen, pass } = await begin(t);
+  assert.equal(seen.at(-1).phase, "getting-ready");
+  pass(40); // a slow connection
+  pulse.load();
+  await settle();
+  pass(5);
+  assert.deepEqual(seen.at(-1), { phase: "getting-ready", seconds: 0, face: null, heartRate: null, final: false });
+  pulse.onFace([0.3, 0.2, 0.7, 0.6]);
+  pass(5);
+  assert.deepEqual(seen.at(-1), { phase: "heart-rate", seconds: 5, face: [0.3, 0.2, 0.7, 0.6], heartRate: null, final: false });
 });
 
 test("Stop turns the camera off at once", async t => {
-  const { camera, seen, outcome, stop, pass } = await begin(t);
+  const { camera, pulse, seen, outcome, stop, pass } = await beginMinute(t);
   pass(10);
   stop("stopped");
   assert.equal(await outcome, "stopped");
-  assert.equal(camera.on, false);
+  assert.deepEqual([camera.on, pulse.at_work], [false, false]);
   const before = seen.length;
   pass(60);
   assert.equal(seen.length, before); // and nothing goes on counting behind the page
@@ -48,15 +85,15 @@ test("a camera that comes on only after Stop is turned off at once", async t => 
   const camera = standInCamera();
   let allow;
   const openCamera = () => new Promise(resolve => { allow = () => resolve(camera); });
-  const { outcome, stop } = await begin(t, { openCamera });
+  const { pulse, outcome, stop } = await begin(t, { openCamera });
   stop("stopped");
   allow();
   assert.equal(await outcome, "stopped");
-  assert.equal(camera.on, false);
+  assert.deepEqual([camera.on, pulse.at_work], [false, false]);
 });
 
 test("a camera that goes away in the middle ends the reading and says why", async t => {
-  const { camera, outcome, pass } = await begin(t);
+  const { camera, outcome, pass } = await beginMinute(t);
   pass(20);
   camera.unplug("unplugged");
   assert.equal(await outcome, "unplugged");
@@ -64,17 +101,111 @@ test("a camera that goes away in the middle ends the reading and says why", asyn
 });
 
 test("a camera that never comes on ends the reading with its own reason", async t => {
-  const { seen, outcome, pass } = await begin(t, { openCamera: async () => { throw "refused"; } });
+  const { pulse, seen, outcome, pass } = await begin(t, { openCamera: async () => { throw "refused"; } });
   assert.equal(await outcome, "refused");
+  assert.equal(pulse.at_work, false);
   pass(60);
   assert.deepEqual(seen, []);
 });
 
 test("progress runs from 0 to 60 seconds and never past the end", async t => {
-  const { seen, pass } = await begin(t);
-  pass(30);
-  assert.equal(seen.at(-1), 30);
+  const { seen, pass } = await beginMinute(t);
+  pass(29.9);
+  assert.deepEqual([seen.at(-1).seconds, seen.at(-1).phase], [29.9, "heart-rate"]);
+  pass(0.1);
+  assert.deepEqual([seen.at(-1).seconds, seen.at(-1).phase], [30, "breathing"]);
   mock.timers.setTime(Date.now() + 500_000); // the laptop slept for a while
   pass(0.1);
-  assert.equal(seen.at(-1), 60);
+  assert.equal(seen.at(-1).seconds, 60);
+});
+
+test("without a face the reading gives up after 15 seconds and says so", async t => {
+  const { camera, pulse, outcome, pass } = await begin(t);
+  pass(30); // loading takes its time, and that does not count
+  pulse.load();
+  await settle();
+  pass(14.9);
+  await settle();
+  assert.equal(camera.on, true);
+  pass(0.1);
+  assert.equal((await outcome).why, "faceless");
+  assert.equal(camera.on, false);
+});
+
+test("when something fails to load, or breaks later, the reading ends and says so", async t => {
+  const loading = await begin(t);
+  loading.pulse.fail("not loaded");
+  assert.equal(await loading.outcome, "not loaded");
+  assert.equal(loading.camera.on, false);
+  mock.timers.reset();
+  const later = await beginMinute(t);
+  later.pass(20);
+  later.pulse.fail("broken");
+  assert.equal(await later.outcome, "broken");
+  assert.equal(later.camera.on, false);
+});
+
+const clear = rate => ({ rate, clarity: 0.9 }), unclear = { rate: 120, clarity: 0.3 };
+
+test("a heart rate appears with the third clear reading, moves with the next ones and is final after the last", async t => {
+  const { pulse, seen, pass } = await beginMinute(t), shown = () => [seen.at(-1).heartRate?.rate, seen.at(-1).final];
+  pass(8);
+  pulse.onReading(clear(71));
+  pulse.onReading(clear(73));
+  assert.deepEqual(shown(), [undefined, false]);
+  pulse.onReading(clear(72));
+  assert.deepEqual(shown(), [72, false]);
+  pass(5);
+  pulse.onReading(clear(73));
+  assert.deepEqual(shown(), [72.5, false]);
+  pass(20);
+  assert.deepEqual(shown(), [72.5, false]); // a slow computer is still at work on the last stretch
+  pulse.onReading(clear(73));
+  pulse.onLast();
+  assert.deepEqual(shown(), [73, true]);
+  pass(20);
+  assert.deepEqual(shown(), [73, true]);
+});
+
+test("without enough clear readings there is no heart rate at the end, only the word that it is final", async t => {
+  const { pulse, seen, outcome, pass } = await beginMinute(t);
+  for (const reading of [clear(71), unclear, clear(73), unclear]) pulse.onReading(reading);
+  pulse.onLast();
+  assert.deepEqual([seen.at(-1).heartRate, seen.at(-1).final], [null, true]);
+  pass(60);
+  assert.equal(await outcome, "finished");
+});
+
+test("Stop keeps a heart rate that is already there; before that it only ends the reading", async t => {
+  const early = await beginMinute(t);
+  early.pulse.onReading(clear(70));
+  early.stop("stopped");
+  assert.equal(await early.outcome, "stopped");
+  mock.timers.reset();
+  const later = await beginMinute(t);
+  for (const rate of [70, 71, 72]) later.pulse.onReading(clear(rate));
+  later.stop("stopped");
+  assert.equal(await later.outcome, "finished");
+  assert.deepEqual([later.seen.at(-1).heartRate.rate, later.seen.at(-1).final, later.camera.on], [71, false, false]);
+});
+
+test("a problem before the heart rate is final ends the reading and says why; after that the heart rate stays", async t => {
+  const early = await beginMinute(t);
+  for (const rate of [70, 71, 72]) early.pulse.onReading(clear(rate));
+  early.camera.unplug(new Problem("lost"));
+  assert.equal((await early.outcome).why, "lost");
+  mock.timers.reset();
+  const later = await beginMinute(t);
+  for (const rate of [70, 71, 72]) later.pulse.onReading(clear(rate));
+  later.pulse.onLast();
+  later.camera.unplug(new Problem("lost"));
+  assert.equal(await later.outcome, "finished");
+});
+
+test("when the minute is over the heart rate is final, even if the last stretch is still being worked on", async t => {
+  const { pulse, seen, outcome, pass } = await beginMinute(t);
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  pass(60);
+  assert.equal(await outcome, "finished");
+  assert.deepEqual([seen.at(-1).heartRate.rate, seen.at(-1).final], [71, true]);
 });

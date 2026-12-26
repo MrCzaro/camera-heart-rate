@@ -1,4 +1,5 @@
 // The camera: on, off, and why not.
+import { Problem } from "./problem.js";
 
 const WANTED = {
   audio: false,
@@ -15,29 +16,24 @@ const MEANING = {
   TypeError: "unsupported", // there is no navigator.mediaDevices, as inside many apps' own browsers
 };
 
-/** Why there is no picture: blocked, missing, busy, unsupported, lost (it went away) or left (the visitor did). */
-export class CameraProblem extends Error {
-  constructor(why) {
-    super(`No picture from the camera: ${why}`);
-    this.why = why;
-  }
-}
-
 /**
- * Turns the camera on and shows it in `video`. Once the picture runs, gives `close()` to turn the camera off and
- * `lost`, a signal that aborts if the camera goes away by itself. Without a picture it throws a CameraProblem.
+ * Turns the camera on and shows it in `video`. Once the picture runs, gives `pictures`, a stream of every picture the
+ * camera takes, `close()` to turn it off and `lost`, a signal that aborts if it goes away by itself. Without a picture
+ * it throws a Problem.
  */
 export async function openCamera(video) {
+  if (!window.MediaStreamTrackProcessor) throw new Problem("unsupported"); // it hands over every picture, once each
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia(WANTED);
     await Promise.race([video.play(), new Promise((_, giveUp) => setTimeout(giveUp, PICTURE_WITHIN, "no picture"))]);
   } catch (error) {
     turnOff(video);
-    throw new CameraProblem(MEANING[error.name] ?? "busy");
+    throw new Problem(MEANING[error.name] ?? "busy");
   }
-  const lost = new AbortController();
-  video.srcObject.getVideoTracks()[0].addEventListener("ended", () => lost.abort(new CameraProblem("lost")));
-  return { lost: lost.signal, close: () => turnOff(video) };
+  const lost = new AbortController(), [track] = video.srcObject.getVideoTracks();
+  track.addEventListener("ended", () => lost.abort(new Problem("lost")));
+  const pictures = new MediaStreamTrackProcessor({ track, maxBufferSize: 8 }).readable;
+  return { pictures, lost: lost.signal, close: () => turnOff(video) };
 }
 
 function turnOff(video) {

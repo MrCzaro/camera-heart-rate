@@ -1,6 +1,6 @@
 // The camera as a visitor meets it: on when asked, off in every other case, and a plain word when there is no picture.
 import assert from "node:assert/strict";
-import { button, cameraIsOn, start, test, visit } from "./visitor.js";
+import { button, cameraIsOn, says, start, test, visit } from "./visitor.js";
 
 test("Start shows the visitor's own picture, without sound", async t => {
   const page = await visit(t);
@@ -24,15 +24,12 @@ test("after a minute the camera goes off by itself, and the page says so", async
   const page = await visit(t);
   await page.clock.install();
   await start(page);
-  await page.clock.fastForward(20_000);
-  assert.ok(await page.getByText("hold still").isVisible());
-  await page.clock.fastForward(20_000);
-  assert.ok(await page.getByText("a little longer for breathing").isVisible());
+  await page.clock.fastForward(59_000);
   assert.equal(await cameraIsOn(page), true);
-  await page.clock.fastForward(20_000);
-  await page.getByText("Done. The camera is off.").waitFor();
+  await page.clock.fastForward(1_000);
+  await button(page, "Measure again").waitFor();
+  assert.match((await says(page))[0], /The camera is off\.$/);
   assert.equal(await cameraIsOn(page), false);
-  assert.ok(await button(page, "Measure again").isVisible());
   await start(page);
   assert.equal(await cameraIsOn(page), true);
 });
@@ -102,7 +99,15 @@ test("a browser that has no camera at all, such as the one inside many apps, is 
   const page = await visit(t);
   await page.evaluate(() => Object.defineProperty(navigator, "mediaDevices", { value: undefined }));
   await button(page, "Start the camera").click();
-  await page.getByRole("heading", { name: "This browser can't open the camera" }).waitFor();
+  await page.getByRole("heading", { name: "This browser can't take a reading" }).waitFor();
+});
+
+test("a browser that can't hand over every picture, such as Firefox, is told so before the camera goes on", async t => {
+  const page = await visit(t);
+  await page.evaluate(() => { delete window.MediaStreamTrackProcessor; });
+  await button(page, "Start the camera").click();
+  await page.getByRole("heading", { name: "This browser can't take a reading" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.tracks), []);
 });
 
 test("the keyboard alone can start and stop a reading", async t => {
