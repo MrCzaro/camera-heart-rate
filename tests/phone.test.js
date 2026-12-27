@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { camera } from "../src/report.js";
-import { button, cameraIsOn, frame, giveUp, says, start, test, visit, workers } from "./visitor.js";
+import { button, cameraIsOn, frame, giveUp, patiently, says, start, test, visit, workers } from "./visitor.js";
 
 const still = { place: () => [[0.5, 0.5, 1]] }; // a person who does all the page asks
 
 /** The numbers at the end, once all three are there. */
 async function numbers(page) {
-  await page.locator('[data-phase="done"] .breath b.final').waitFor({ timeout: 40_000 });
+  await page.locator('[data-phase="done"] .breath b.final').waitFor(patiently);
   return page.locator(".row b").allInnerTexts();
 }
 

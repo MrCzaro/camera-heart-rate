@@ -50,11 +50,15 @@ const standIn = (places, slow) => `
     };
   }`;
 
-/** Takes the place of src/network.js: whatever it is shown, it sees a clear pulse of 72. It may get stuck for 10 seconds. */
+/** Takes the place of src/network.js: whatever it is shown, it sees a clear pulse of 72. It may get stuck until `unstick`. */
 const sees72 = stuck => `
   const wave = from => Float32Array.from({ length: 160 }, (_, i) => Math.sin(2 * Math.PI * 72 / 60 * (from + i) / 30));
   let count = 0;
-  onmessage = () => setTimeout(() => postMessage(wave(80 * count++)), ${stuck} && count === 2 ? 10_000 : 0);`;
+  const answer = () => postMessage(wave(80 * count++));
+  onmessage = () => {
+    if (${stuck} && count === 2) new BroadcastChannel("network").onmessage = answer;
+    else answer();
+  };`;
 
 /** The pictures of a film in tests/films, each a JPEG file of its own in base64. */
 function picturesOf(name) {
@@ -177,12 +181,12 @@ export function test(name, body) {
 
 /**
  * Opens the page for one test, as a new visitor who allows the camera. `film` is what the camera sees, one of those in
- * tests/films: the page then reads it with the real face finder and the real network. With a `scene`, the settings and the
- * `place` that drawnCamera takes, the face finder is real, but the network is a stand-in that always sees a pulse of 72;
- * if `stuck`, the third stretch takes it 10 seconds. With `safari` the pictures come as they do there. Without a film or a
- * scene a stand-in finds the face at `face`, or never if that is null, and the chest from `chest` down, or not at all; if
- * `slow`, it never gets that far. `refusal` is the error the browser answers with instead of a picture; without permission
- * it is Chromium's own. `browserOptions` are Playwright's.
+ * tests/films: the page then reads it with the real face finder and the real network. With a `scene`, the settings and
+ * the `place` that drawnCamera takes, the face finder is real, but the network is a stand-in that always sees a pulse
+ * of 72; if `stuck`, it does not get past the third stretch before `unstick`. With `safari` the pictures come as they
+ * do there. Without a film or a scene a stand-in finds the face at `face`, or never if that is null, and the chest from
+ * `chest` down, or not at all; if `slow`, it never gets that far. `refusal` is the error the browser answers with
+ * instead of a picture; without permission it is Chromium's own. `browserOptions` are Playwright's.
  */
 export async function visit(t, options = {}) {
   const {
@@ -216,8 +220,17 @@ export async function visit(t, options = {}) {
   return page;
 }
 
+/** For all that takes the drawn camera some time: its minute is over in 10 seconds, but on a busy computer only in a real one. */
+export const patiently = { timeout: 90_000 };
+
 export const button = (page, name) => page.getByRole("button", { name });
 export const cameraIsOn = page => page.evaluate(() => window.tracks.some(track => track.readyState === "live"));
+
+/** Lets the network of a page that is `stuck` go on, but only when the camera has run so many seconds. */
+export async function unstick(page, seconds) {
+  await page.waitForFunction(seconds => window.filmed > seconds, seconds, patiently);
+  await page.evaluate(() => new BroadcastChannel("network").postMessage("go on"));
+}
 
 /** Waits until so many workers run in the background of the page, and gives them. */
 export async function workers(page, count) {

@@ -2,7 +2,7 @@
 // is read as in life. Only the network is a stand-in, which always sees a pulse of 72.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { frame, says, start, test, top, tops, visit } from "./visitor.js";
+import { frame, patiently, says, start, test, top, tops, visit } from "./visitor.js";
 
 /** Takes a whole reading of a drawn scene and gives the page when the camera is off. */
 async function wholeReading(t, scene, options) {
@@ -12,7 +12,7 @@ async function wholeReading(t, scene, options) {
   return page;
 }
 
-const finish = page => page.locator('main:is([data-phase="done"], [data-phase="problem"])').waitFor({ timeout: 80_000 });
+const finish = page => page.locator('main:is([data-phase="done"], [data-phase="problem"])').waitFor(patiently);
 
 const numbers = page => page.locator(".pulse b, .breath b").allInnerTexts();
 

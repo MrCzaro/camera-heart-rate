@@ -2,18 +2,18 @@
 // looks at it. The network is a stand-in that sees a clear pulse in anything, so only the checks can take the number away.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { cameraIsOn, frame, says, start, test, visit, workers } from "./visitor.js";
+import { cameraIsOn, frame, patiently, says, start, test, unstick, visit, workers } from "./visitor.js";
 
-const saying = (page, words) => page.getByRole("status").getByText(words).waitFor({ timeout: 30_000 });
-const heading = (page, name) => page.getByRole("heading", { name }).waitFor({ timeout: 30_000 });
+const saying = (page, words) => page.getByRole("status").getByText(words).waitFor(patiently);
+const heading = (page, name) => page.getByRole("heading", { name }).waitFor(patiently);
 
 describe("in front of the camera", { concurrency: 3 }, () => {
-  // This takes the longest, so it comes first.
   test("a device that has no time for most of the stretches gives a rough number, and the page says why", async t => {
     const page = await visit(t, { scene: { place: () => [[0.5, 0.5, 1]] }, stuck: true });
     await start(page);
-    await page.locator(".pulse b.rough").waitFor({ timeout: 50_000 });
-    assert.deepEqual(await page.locator(".pulse b, .pos b.final").allInnerTexts(), ["72", "72"]); // POS needs no network
+    await unstick(page, 40); // by then the 30 seconds are over, however long it took to get ready
+    await page.locator(".pos b.final").waitFor(); // POS needs no network
+    assert.deepEqual(await page.locator(".pulse b.rough, .pos b").allInnerTexts(), ["72", "72"]);
     await saying(page, "This device can't keep up. Close other apps.");
   });
 
@@ -51,7 +51,7 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     const page = await visit(t, { scene: { place } });
     await start(page);
     await saying(page, "Your face left the red frame for a moment.");
-    await page.locator(".pulse b.rough").waitFor({ timeout: 40_000 });
+    await page.locator(".pulse b.rough").waitFor(patiently);
     assert.equal(await page.locator(".pulse b").innerText(), "72");
     await saying(page, "Your face left the red frame for a moment.");
   });
@@ -82,7 +82,7 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     await start(page);
     await saying(page, "The camera is slow. More light helps.");
     assert.ok(await page.evaluate(() => window.filmed) < 15);
-    await page.locator(".pulse b.missing").waitFor({ timeout: 40_000 });
+    await page.locator(".pulse b.missing").waitFor(patiently);
     assert.deepEqual(await page.locator(".pulse b, .pos b.missing").allInnerTexts(), ["–", "–"]);
   });
 
@@ -98,15 +98,15 @@ describe("in front of the camera", { concurrency: 3 }, () => {
     });
     await start(page);
     assert.ok(await page.evaluate(() => window.began) < 8.5); // it did not wait any longer
-    await page.locator(".pulse b.final").waitFor({ timeout: 40_000 });
+    await page.locator(".pulse b.final").waitFor(patiently);
   });
 
   test("one that stays upright gets a rough number, and learns why when nothing can be done about it any more", async t => {
     const page = await visit(t, { scene: upright });
     await start(page);
-    await page.locator(".pulse b.so-far").waitFor({ timeout: 30_000 });
+    await page.locator(".pulse b.so-far").waitFor(patiently);
     assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", "Breathe as usual, and don't talk."]);
-    await page.locator('[data-phase="done"] .pulse b.rough').waitFor({ timeout: 40_000 });
+    await page.locator('[data-phase="done"] .pulse b.rough').waitFor(patiently);
     assert.ok((await says(page)).includes("Turn your phone sideways."));
   });
 
