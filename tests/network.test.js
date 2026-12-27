@@ -18,7 +18,7 @@ test("the network gives the pulse wave that the Python app gives for the same pi
         }
       }
     }
-    const { inBackground } = await import("/src/background.js");
+    const { inBackground } = await import(new URL("src/background.js", location));
     const network = inBackground("./network.js");
     const answer = () => new Promise((resolve, reject) => {
       network.onmessage = ({ data }) => resolve(data);

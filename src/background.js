@@ -7,7 +7,19 @@
  */
 export function inBackground(path) {
   const module = new URL(path, import.meta.url);
-  const code = `onunhandledrejection = event => { throw event.reason; };
-    import("${module}").then(() => postMessage("loaded"));`;
-  return new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+  return run(`onunhandledrejection = event => { throw event.reason; };
+    import("${module}").then(() => postMessage("loaded"));`);
 }
+
+/** Whether the browser has something of this name in the background. It may be missing on the page itself. */
+export async function hasInBackground(name) {
+  const worker = run(`postMessage("${name}" in self);`);
+  const { data } = await new Promise((answer, refuse) => {
+    worker.onmessage = answer;
+    worker.onerror = ({ message }) => refuse(new Error(message));
+  });
+  worker.terminate();
+  return data;
+}
+
+const run = code => new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));

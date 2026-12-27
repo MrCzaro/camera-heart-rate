@@ -32,18 +32,20 @@
      missing, as src/checks.js, src/numbers.js and src/reading.js give them, or none. -->
 <main data-phase="start">
   <figure class="picture">
-    <video muted playsinline></video>
-    <!-- Before and after a reading, a shadow stands in for the camera's picture. -->
-    <svg class="shadow" data-show="start asking done problem" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <linearGradient id="shade" gradientUnits="userSpaceOnUse" x2="0" y1="70" y2="480">
-        <stop stop-color="#4f413b"/>
-        <stop offset="1" stop-color="#9c8b82"/>
-      </linearGradient>
-      <path fill="url(#shade)" d="M320 74C367 74 402 98 405 148C406 158 406 167 405 178C412 177 415 186 413 199C411 213 407 222 400 223C398 246 393 264 382 280C379 294 378 312 378 400H262C262 312 261 294 258 280C247 264 242 246 240 223C233 222 229 213 227 199C225 186 228 177 235 178C234 167 234 158 235 148C238 98 273 74 320 74Z"/>
-      <path fill="url(#shade)" class="chest" d="M320 320C350 320 370 316 378 296C377 336 396 353 442 367C488 381 520 391 539 416C553 435 559 460 563 492H77C81 460 87 435 101 416C120 391 152 381 198 367C244 353 263 336 262 296C270 316 290 320 320 320Z"/>
-    </svg>
-    <div class="face"></div>
-    <div class="torso"></div>
+    <div class="view">
+      <video muted playsinline></video>
+      <!-- Before and after a reading, a shadow stands in for the camera's picture. -->
+      <svg class="shadow" data-show="start asking done problem" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <linearGradient id="shade" gradientUnits="userSpaceOnUse" x2="0" y1="70" y2="480">
+          <stop stop-color="#4f413b"/>
+          <stop offset="1" stop-color="#9c8b82"/>
+        </linearGradient>
+        <path fill="url(#shade)" d="M320 74C367 74 402 98 405 148C406 158 406 167 405 178C412 177 415 186 413 199C411 213 407 222 400 223C398 246 393 264 382 280C379 294 378 312 378 400H262C262 312 261 294 258 280C247 264 242 246 240 223C233 222 229 213 227 199C225 186 228 177 235 178C234 167 234 158 235 148C238 98 273 74 320 74Z"/>
+        <path fill="url(#shade)" class="chest" d="M320 320C350 320 370 316 378 296C377 336 396 353 442 367C488 381 520 391 539 416C553 435 559 460 563 492H77C81 460 87 435 101 416C120 391 152 381 198 367C244 353 263 336 262 296C270 316 290 320 320 320Z"/>
+      </svg>
+      <div class="face"></div>
+      <div class="torso"></div>
+    </div>
   </figure>
 
   <section class="intro" data-show="start asking problem">
@@ -56,6 +58,8 @@
       <p class="pl">Z&nbsp;każdym uderzeniem serca skóra lekko zmienia kolor. Mała sieć neuronowa odczytuje to z&nbsp;kamery.</p>
       <p class="en">Your video stays on this device and is never saved.</p>
       <p class="pl">Obraz z&nbsp;kamery zostaje na tym urządzeniu i&nbsp;nie jest zapisywany.</p>
+      <p class="en phone">Put your phone on its side and lean it against something.</p>
+      <p class="pl phone">Ustaw telefon poziomo i&nbsp;oprzyj go o&nbsp;coś.</p>
     </div>
     <div data-show="problem" role="alert" hidden>
       <div data-problem="blocked" hidden>
@@ -95,8 +99,8 @@
           <span class="en">This browser can't take a reading</span>
           <span class="pl">Ta przeglądarka nie wykona pomiaru</span>
         </h2>
-        <p class="en">Open this page in Chrome or Edge.</p>
-        <p class="pl">Otwórz tę stronę w&nbsp;Chrome albo Edge.</p>
+        <p class="en">Open this page in Chrome or Edge. An iPhone needs iOS&nbsp;18 or newer.</p>
+        <p class="pl">Otwórz tę stronę w&nbsp;Chrome albo Edge. iPhone musi mieć iOS&nbsp;18 lub nowszy.</p>
       </div>
       <div data-problem="lost" hidden>
         <h2>
@@ -137,6 +141,14 @@
         </h2>
         <p class="en">The frame finds your face once, then stays put. Keep your whole face in it, turned to the camera.</p>
         <p class="pl">Ramka ustawia się raz, na początku. Trzymaj w&nbsp;niej całą twarz, zwróconą do kamery.</p>
+      </div>
+      <div data-problem="turned" hidden>
+        <h2>
+          <span class="en">The phone was turned</span>
+          <span class="pl">Telefon został obrócony</span>
+        </h2>
+        <p class="en">Put it on its side first, then try again.</p>
+        <p class="pl">Najpierw ustaw go poziomo, a&nbsp;potem spróbuj ponownie.</p>
       </div>
       <div data-problem="moving" hidden>
         <h2>
@@ -214,6 +226,14 @@
           <span class="en">Getting ready. Look at the camera.</span>
           <span class="pl">Przygotowuję pomiar. Patrz w&nbsp;kamerę.</span>
         </p>
+        <p data-show="getting-ready" data-why="loading" hidden>
+          <span class="en">Still loading.</span>
+          <span class="pl">Jeszcze się wczytuje.</span>
+        </p>
+        <p data-show="getting-ready" data-why="upright" hidden>
+          <span class="en">Turn your phone sideways.</span>
+          <span class="pl">Obróć telefon poziomo.</span>
+        </p>
         <p data-show="getting-ready" data-why="close" hidden>
           <span class="en">Sit further back, in the middle of the picture.</span>
           <span class="pl">Usiądź dalej, na środku obrazu.</span>
@@ -266,13 +286,13 @@
           <span class="en">The camera is off.</span>
           <span class="pl">Kamera jest wyłączona.</span>
         </p>
-        <p class="note" data-show="getting-ready heart-rate" data-why="none" hidden>
-          <span class="en">Breathe as usual, and don't talk.</span>
-          <span class="pl">Oddychaj normalnie i&nbsp;nie rozmawiaj.</span>
+        <p class="note" data-show="getting-ready" data-why="loading" hidden>
+          <span class="en">Only the first visit takes this long.</span>
+          <span class="pl">Tak długo trwa to tylko za pierwszym razem.</span>
         </p>
-        <p class="note" data-show="breathing" data-why="none" hidden>
-          <span class="en">For your breathing, hold still to the end.</span>
-          <span class="pl">Do pomiaru oddechu nie ruszaj się do końca.</span>
+        <p class="note" data-show="getting-ready" data-why="upright" hidden>
+          <span class="en">If the page doesn't turn, switch off the rotation lock.</span>
+          <span class="pl">Jeśli strona się nie obraca, wyłącz blokadę obrotu.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="away" hidden>
           <span class="en">Your face left the red frame for a moment.</span>
@@ -286,7 +306,7 @@
           <span class="en">Someone else was in the picture.</span>
           <span class="pl">W&nbsp;kadrze był ktoś jeszcze.</span>
         </p>
-        <p class="note" data-show="heart-rate breathing done" data-why="upright" hidden>
+        <p class="note" data-show="done" data-why="upright" hidden>
           <span class="en">Turn your phone sideways.</span>
           <span class="pl">Obróć telefon poziomo.</span>
         </p>
@@ -321,6 +341,14 @@
         <p class="note" data-show="done" data-why="early" hidden>
           <span class="en">Breathing needs the whole minute.</span>
           <span class="pl">Pomiar oddechu trwa całą minutę.</span>
+        </p>
+        <p class="note" data-show="getting-ready heart-rate" data-why="none upright" hidden>
+          <span class="en">Breathe as usual, and don't talk.</span>
+          <span class="pl">Oddychaj normalnie i&nbsp;nie rozmawiaj.</span>
+        </p>
+        <p class="note" data-show="breathing" data-why="none upright" hidden>
+          <span class="en">For your breathing, hold still to the end.</span>
+          <span class="pl">Do pomiaru oddechu nie ruszaj się do końca.</span>
         </p>
       </div>
       <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>

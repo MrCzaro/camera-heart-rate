@@ -124,6 +124,13 @@ test("a browser that can't hand over every picture, such as Firefox, is told so 
   assert.deepEqual(await page.evaluate(() => window.tracks), []);
 });
 
+test("a browser too old for something else the page needs is told where to go as well", async t => {
+  const page = await visit(t);
+  await page.evaluate(() => { delete Promise.withResolvers; });
+  await button(page, "Start the camera").click();
+  await page.getByRole("heading", { name: "This browser can't take a reading" }).waitFor();
+});
+
 test("the keyboard alone can start and stop a reading", async t => {
   const page = await visit(t);
   await button(page, "Start the camera").focus();

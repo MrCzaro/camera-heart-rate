@@ -14,13 +14,13 @@ const TYPES = {
   ".svg": "image/svg+xml",
 };
 
-/** Serves this folder on 127.0.0.1, where only this computer can reach it. Port 0 picks any free one. */
-export async function serve(port) {
+/** Serves this folder as `base` on 127.0.0.1, where only this computer can reach it. Port 0 picks any free one. */
+export async function serve(port, base = "/") {
   const server = createServer(async (request, response) => {
     try {
       const path = decodeURIComponent(new URL(request.url, "http://127.0.0.1").pathname);
-      const file = join(ROOT, path.endsWith("/") ? `${path}index.html` : path);
-      if (!file.startsWith(ROOT)) throw new Error("outside this folder");
+      const file = join(ROOT, path.slice(base.length), path.endsWith("/") ? "index.html" : "");
+      if (!path.startsWith(base) || !file.startsWith(ROOT)) throw new Error("outside this folder");
       const content = await readFile(file);
       response.writeHead(200, {
         "content-type": TYPES[extname(file)] ?? "application/octet-stream",

@@ -80,6 +80,17 @@ test("the minute begins when the face has been found", async t => {
   assert.deepEqual(seen.at(-1), { ...nothing, phase: "heart-rate", seconds: 5, ...places });
 });
 
+test("on a slow connection the page says so after three seconds, until all is there", async t => {
+  const { pulse, seen, pass } = await begin(t);
+  pass(2.9);
+  assert.deepEqual(seen.at(-1).why, []);
+  pass(0.1);
+  assert.deepEqual([seen.at(-1).phase, seen.at(-1).why], ["getting-ready", ["loading"]]);
+  pulse.load();
+  await settle();
+  assert.deepEqual(seen.at(-1).why, []);
+});
+
 test("Stop turns the camera off at once", async t => {
   const { camera, pulse, seen, outcome, stop, pass } = await beginMinute(t);
   pass(10);
@@ -185,6 +196,14 @@ test("when something fails to load, or breaks later, the reading ends and says s
 });
 
 const clear = rate => ({ rate, clarity: 0.9 }), unclear = rate => ({ rate, clarity: 0.3 });
+
+test("work that can't even begin in the background ends the reading, and the page learns what happened", async t => {
+  const { camera, pulse, outcome } = await begin(t), fault = new Error("this can't be sent");
+  pulse.watch = () => { throw fault; };
+  pulse.load();
+  const problem = await outcome;
+  assert.deepEqual([problem.why, problem.cause, camera.on, pulse.at_work], ["failed", fault, false, false]);
+});
 
 test("a heart rate appears with the third clear reading, moves with the next ones and is final after the last", async t => {
   const { pulse, seen, pass } = await beginMinute(t);
@@ -496,4 +515,18 @@ test("a device that is still not done ten seconds after the minute gets no more 
   assert.equal(await outcome, "finished");
   assert.deepEqual(said(reading), [71, "", "device", "final"]);
   assert.deepEqual(said(reading, "breathing"), ["none", "", "device", "final"]);
+});
+
+test("once a reading is over nothing changes it any more, whatever still comes from the background", async t => {
+  const { pulse, seen, outcome, pass } = await beginMinute(t);
+  for (let i = 0; i < 3; i++) pulse.onReading({ rate: 72, clarity: 0.9 });
+  pass(31);
+  pulse.onLast();
+  pass(29);
+  pulse.onBreath(breaths(15));
+  assert.equal(await outcome, "finished");
+  const before = seen.length;
+  pulse.fail(new Problem("failed"));
+  pulse.onReading({ rate: 90, clarity: 0.9 });
+  assert.equal(seen.length, before);
 });

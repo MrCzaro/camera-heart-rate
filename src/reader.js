@@ -4,15 +4,17 @@
 import { FaceLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
 import { inBackground } from "./background.js";
 import { listener } from "./breathing.js";
-import { fits, held, judge, judgeBreathing, LOOKS } from "./checks.js";
+import { fits, held, isUpright, judge, judgeBreathing, LOOKS } from "./checks.js";
 import { chestOf } from "./chest.js";
 import { areaOf, cutter, placesOf } from "./face.js";
 import { rateOf } from "./heart-rate.js";
 import { motionOf, tracker } from "./motion.js";
 import { colourOf, posOf } from "./pos.js";
+import { camera as cameraIn, stopwatch } from "./report.js";
 import { CLOCK, drawable, STEP, STRETCH, stretchesIn } from "./stretches.js";
 
 const PICTURE_WITHIN = 2000; // ms: a camera that gives no picture for so long has stopped
+const TURN_WITHIN = 8; // seconds to turn a phone in that is held upright; then the minute begins as it is
 const CHEST_WITHIN = 8; // seconds to sit further back in, so that the chest shows; then the minute begins without it
 const RISES = 0.1; // pixels of the small strip: a chest that rises so far is drawn at the full height of the line
 
@@ -23,6 +25,7 @@ const finder = await FaceLandmarker.createFromOptions({
   wasmBinaryPath: at("../vendor/mediapipe/vision_wasm_internal.wasm"),
 }, {
   baseOptions: { modelAssetPath: at("../vendor/mediapipe/face_landmarker.task"), delegate: "CPU" },
+  canvas: new OffscreenCanvas(1, 1), // on an iPhone, outside Safari, the library would look for one on the page
   runningMode: "IMAGE",
   numFaces: 2,
 });
@@ -30,12 +33,16 @@ await networkLoaded;
 // Once a minute the face finder's library would report to Google how much it is used, though never a picture. The policy
 // in index.html stops that. Without fetch it does not even try.
 globalThis.fetch = () => Promise.reject(new Error("nothing is sent from here"));
+const loaded = performance.now() / 1000, watch = stopwatch();
 
 onmessage = async ({ data: { pictures, seconds } }) => {
-  const camera = pictures.getReader(), next = painter(camera);
+  // On a page in Safari a camera's track can't become a stream of pictures, so there the track itself is sent.
+  const stream = pictures instanceof ReadableStream ? pictures : new MediaStreamTrackProcessor({ track: pictures }).readable;
+  const camera = stream.getReader(), next = painter(camera);
   const { area, chest, width, height } = await settle(next), cut = cutter(area, width, height);
   const follow = tracker(), breath = chest && listener();
   tell("onFace", { face: area, chest: chest && chest.top });
+  const found = performance.now() / 1000, taken = stream === pictures ? "on the page" : "in the background";
 
   const small = [], colours = []; // the face in the last pictures, for the network, and its colour in all so far, for POS
   const times = [], places = [], looks = []; // when each picture was taken, where the head was in it, and who was there
@@ -63,25 +70,35 @@ onmessage = async ({ data: { pictures, seconds } }) => {
     if (take(picture).look) say("onBreath", judgeBreathing(seen()));
   }
   camera.cancel(); // nothing more is needed from it
-  tell("onBreath", { ...judgeBreathing(seen()), ...!breathing.refused && breath.read(), last: true });
+  const done = watch.start("breathing at the end"), breaths = !breathing.refused && breath.read();
+  done();
+  report();
+  tell("onBreath", { ...judgeBreathing(seen()), ...breaths, last: true });
 
   /** Waits for the next picture. Its time is counted from the first one of the reading. */
   async function advance() {
     const { image, time } = await next();
-    if (image.width !== width) return giveUp("away"); // someone has turned their phone
+    if (image.width !== width) return giveUp("turned");
     start ??= time;
     return { image, time: time - start };
   }
 
   /** Takes from a picture what both numbers need. Gives the face, made small, and whether it also looked who is there. */
   function take({ image, time }) {
-    const face = cut(image.data), strip = chest?.add(image.data, time);
+    const done = watch.start("work on each picture"), face = cut(image.data), strip = chest?.add(image.data, time);
     times.push(time);
     places.push(follow(face));
     if (strip) tell("onWave", { of: "breath", times: [strip.time], values: [breath.add(strip) / RISES], until: strip.time });
     const look = time >= looks.length * seconds.heartRate / LOOKS;
     if (look) looks.push(facesIn(image));
+    done();
+    if (look && times.length > 1) report();
     return { face, look };
+  }
+
+  /** Tells how the device copes so far. */
+  function report() {
+    tell("onReport", { loaded, found, taken, size: `${width} x ${height}`, pictures: cameraIn(times), took: watch.took });
   }
 
   function seen() {
@@ -125,14 +142,18 @@ function giveUp(why) {
 }
 
 /**
- * Waits until a face fits in the picture and keeps still for a moment, and at first also until the chest shows. Gives the
- * area of the face, the chest, or null for none, and the picture's size.
+ * Waits until a face fits in the picture and keeps still for a moment, and at first also until a phone held upright has
+ * been turned and the chest shows. Gives the area of the face, the chest, or null for none, and the picture's size.
  */
 async function settle(next) {
   for (let i = 0, looks = [], start; ; i++) {
     const { image, time } = await next();
     start ??= time;
     if (i % 3) continue;
+    if (isUpright(image.width / image.height) && time - start < TURN_WITHIN) {
+      tell("onWait", "upright");
+      continue;
+    }
     const faces = facesIn(image);
     if (!faces.length) {
       tell("onWait", null);
@@ -176,9 +197,10 @@ function read(stretch) {
       const { small, times, at } = waiting, pictures = new Uint8Array(small.length * small[0].length);
       waiting = undefined;
       small.forEach((one, i) => pictures.set(one, i * one.length));
-      const answered = answer();
+      const answered = answer(), done = watch.start("each stretch in the network");
       network.postMessage(pictures, [pictures.buffer]);
       const wave = await answered, reading = rateOf(wave, times);
+      done();
       tell("onReading", reading);
       showWave("pulse", at, times, wave, reading.clarity);
     }

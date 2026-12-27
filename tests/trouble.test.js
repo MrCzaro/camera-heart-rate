@@ -21,7 +21,9 @@ test("whatever spoils a reading, the page says it at once, until it is put right
     await start(page);
     await read(page, [70, 71, 72]);
     await check(page, why);
-    assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", words]);
+    // Turning a phone in the middle would end the reading, so that is said only at the end.
+    const now = why === "upright" ? "Breathe as usual, and don't talk." : words;
+    assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", now]);
     await check(page, null);
     assert.equal((await says(page)).includes(words), false);
     await check(page, why);

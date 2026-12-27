@@ -3,6 +3,7 @@
 import { median } from "./median.js";
 
 export const LOOKS = 12; // the page looks for the face so many times in 30 seconds
+export const isUpright = shape => shape < 1.2; // `shape` is how many times wider than high a picture is
 
 /** Whether the area around a face can be read: of its width and of its height, 2% at most may lie outside the picture. */
 export function fits([left, top, right, bottom]) {
@@ -24,7 +25,8 @@ export function judge({ looks, area, shape, times, motion }) {
   return verdict({
     away: gone(looks, area, LOOKS), moving: restless(motion), [few]: pace < 20,
   }, {
-    away: !held(looks, area), second: crowded(looks), upright: shape < 1.2 || shape > 1.9, [few]: pace < 27, fast: pace > 33,
+    away: !held(looks, area), second: crowded(looks), upright: isUpright(shape) || shape > 1.9,
+    [few]: pace < 27, fast: pace > 33,
   });
 }
 

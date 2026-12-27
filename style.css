@@ -17,6 +17,7 @@
 *, ::before { box-sizing: border-box; min-width: 0; margin: 0; }
 [hidden] { display: none !important; }
 html[lang="en"] .pl, html[lang="pl"] .en { display: none; }
+html { -webkit-text-size-adjust: 100%; } /* an iPhone on its side would make some of the words larger */
 
 body { background: #fff; color: var(--ink); font: 17px/1.5 "Segoe UI Variable Display", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 h1, h2 { font-weight: 650; line-height: 1.04; letter-spacing: -.028em; text-wrap: balance; }
@@ -45,9 +46,10 @@ main {
   padding: 14px var(--edge) 40px;
 }
 
-.picture { grid-area: picture; align-self: end; position: relative; aspect-ratio: 4 / 3; border-radius: 22px; background: linear-gradient(135deg, #f8f1ec, #e9ddd5); overflow: hidden; }
-.picture video, .shadow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.picture video { transform: scaleX(-1); /* like a mirror */ }
+.picture { grid-area: picture; align-self: end; position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 22px; background: linear-gradient(135deg, #f8f1ec, #e9ddd5); overflow: hidden; }
+.view { position: relative; width: min(100%, 75% * var(--shape, 4 / 3)); aspect-ratio: var(--shape, 4 / 3); } /* the camera's own shape */
+video, .shadow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+video { transform: scaleX(-1); /* like a mirror */ }
 .face, .torso { position: absolute; border: 3px solid var(--pulse); border-radius: 14px; }
 .face { inset: 11% 26.25% 25.6%; }
 .torso { inset: 77.5% 2% 2.7%; border-color: var(--breath); }
@@ -100,6 +102,9 @@ main:not([data-phase="done"]) .note:not([hidden]) ~ .note { display: none; } /* 
 :is([data-phase="heart-rate"], [data-phase="breathing"], [data-phase="done"]) .first::before,
 main:has(.pulse b:is(.final, .rough)) .half::before { border-color: var(--pulse); }
 main:has(.breath b:is(.final, .rough)) .last::before { border-color: var(--breath); }
+
+
+#report { margin: 0 var(--edge) 40px; padding: 16px 20px; border-radius: 14px; background: var(--pale); font: 13px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 
 /* ---------- how accurate it is ---------- */
@@ -158,6 +163,10 @@ footer { grid-column: 1 / -1; font-size: 15px; }
 }
 @media (560px < width <= 1000px) and (aspect-ratio < 4/3) { .row { grid-template-columns: 1fr 210px; } }
 @media (height < 600px) and (aspect-ratio < 4/3) { main[data-phase="done"] .picture { width: 130px; } } /* the words may take more */
+
+/* How to put a phone is of use only to somebody who holds one upright. */
+.phone { font-weight: 600; }
+@media not ((width <= 1000px) and (aspect-ratio < 4/3) and (pointer: coarse)) { .phone { display: none; } }
 
 /* On its side, or low: as in a large window, but smaller, and without the page's title while the camera is on. */
 @media (width <= 1000px) and (aspect-ratio >= 4/3), (height <= 560px) and (aspect-ratio >= 4/3) {

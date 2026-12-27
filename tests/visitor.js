@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { serve } from "../tools/serve.js";
 
-const server = await serve(0), launched = [];
-export const address = `http://127.0.0.1:${server.address().port}/`;
+const folder = "/camera-heart-rate/"; // GitHub Pages shows the page in one, so a path that begins with "/" goes astray
+const server = await serve(0, folder), launched = [];
+export const address = `http://127.0.0.1:${server.address().port}${folder}`;
 let browsers = {}; // one for each film in front of the test camera
 after(async () => {
   await Promise.all(launched.map(async one => (await one).close()));
@@ -32,16 +33,16 @@ function launch(film) {
 
 /**
  * Takes the place of src/pulse.js, where the face finder and the network start, so that most tests take no time. It has
- * found the face and the chest at once. What it reads and checks after that is up to the test, through `window.pulse`, and
- * `window.giveUp` ends the reading for a reason that problem.js lists.
+ * found the face and the chest at once, unless it is `slow` to load. What it reads and checks after that is up to the
+ * test, through `window.pulse`, and `window.giveUp` ends the reading for a reason that problem.js lists.
  */
-const standIn = places => `
+const standIn = (places, slow) => `
   import { Problem } from "./problem.js";
   export function openPulse() {
     const lost = new AbortController();
-    window.giveUp = why => lost.abort(new Problem(why));
+    window.giveUp = why => lost.abort(new Problem(why, { cause: "the test gave up" }));
     return {
-      loaded: Promise.resolve(), lost: lost.signal, close() {},
+      loaded: ${slow} ? new Promise(() => {}) : Promise.resolve(), lost: lost.signal, close() {},
       watch(pictures, seconds, hear) {
         window.pulse = hear;
         if (${JSON.stringify(places.face)}) hear.onFace(${JSON.stringify(places)});
@@ -72,19 +73,27 @@ function picturesOf(name) {
  * from the left and from the top, as shares of the picture, and its size, 1 for that of the film. So that somebody can do
  * what the page asks, `place` also gets `since(words)`: how many seconds ago the page first said this, or 0 if it has not.
  * At the bottom of the picture is a striped jumper, which rises and falls with so many `breaths` a minute. The camera takes
- * `pace` pictures a second, and after `until` seconds no more. After `turned` seconds the phone it is in is turned on its
- * side. To save time the pictures have half the usual size. `window.filmed` says how many seconds the camera has run.
+ * `pace` pictures a second, and after `until` seconds no more; those with the numbers in `lost` never arrive. After `turned`
+ * seconds, or 4 seconds after the page has said the words in `turned`, the phone it is in is turned on its side. If `lying`,
+ * its pictures come lying on their side, with a note which way is up, as from a phone's camera. To save time they have half
+ * the usual size. `window.filmed` says how many seconds the camera has run.
  */
 function drawnCamera(film, settings, place) {
-  let { width = 320, height = 240, breaths = 15, pace = 30, until = 1e9, turned = 1e9 } = settings;
+  let { width = 320, height = 240, breaths = 15, pace = 30, until = 1e9, turned = 1e9, lying = false, lost = [] } = settings;
   const pictures = Promise.all(film.map(one => createImageBitmap(new Blob([Uint8Array.fromBase64(one)]))));
   const paint = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true }); // half the time a picture
   const said = {}; // the moment the page first said some words
   let count = 0, began, before;
   const pull = async controller => {
+    while (lost.includes(count)) count++;
     const time = window.filmed = count++ / pace, images = await pictures;
     if (time > until) return new Promise(() => {});
-    if (time >= turned && paint.canvas.width === width) {
+    const since = words => {
+      if (document.querySelector('[role="status"]').innerText.includes(words)) said[words] ??= time;
+      return time - (said[words] ?? time);
+    };
+    if (isNaN(turned) ? since(turned) > 4 : time >= turned) {
+      turned = 1e9;
       [width, height] = [height, width];
       Object.assign(paint.canvas, { width, height });
     }
@@ -92,10 +101,7 @@ function drawnCamera(film, settings, place) {
     await new Promise(resolve => setTimeout(resolve, began + time * 1000 / 6 - performance.now()));
     paint.fillStyle = "#8d9499"; // the wall of the film
     paint.fillRect(0, 0, width, height);
-    const image = images[Math.round(time * 30) % images.length], since = words => {
-      if (document.querySelector('[role="status"]').innerText.includes(words)) said[words] ??= time;
-      return time - (said[words] ?? time);
-    };
+    const image = images[Math.round(time * 30) % images.length];
     for (const [x, y, size] of place(time, since)) {
       const wide = size * width, high = wide * image.height / image.width;
       paint.drawImage(image, x * width - wide / 2, y * height - high / 2, wide, high);
@@ -106,12 +112,51 @@ function drawnCamera(film, settings, place) {
       paint.fillRect(0.08 * width, y * height, 0.84 * width, 0.025 * height);
     }
     before?.close(); // by now the background has its own copy
-    before = new VideoFrame(paint.canvas, { timestamp: time * 1e6 });
+    before = new VideoFrame(lying ? onItsSide(paint.canvas) : paint.canvas, { timestamp: time * 1e6, rotation: lying ? 90 : 0 });
     controller.enqueue(before);
+  };
+  const onItsSide = ({ width, height }) => {
+    const side = new OffscreenCanvas(height, width).getContext("2d");
+    side.translate(0, width);
+    side.rotate(-Math.PI / 2);
+    side.drawImage(paint.canvas, 0, 0);
+    return side.canvas;
   };
   window.MediaStreamTrackProcessor = class {
     readable = new ReadableStream({ pull }, { highWaterMark: 0 });
   };
+}
+
+/**
+ * Runs in the browser. Makes it like Safari, where the page itself has nothing that hands over every picture. There a page
+ * sends the camera's track to a worker, which has it. Chromium can't send a track, so one end of a channel stands in for it.
+ */
+function likeSafari() {
+  const Processor = window.MediaStreamTrackProcessor, address = URL.createObjectURL;
+  delete window.MediaStreamTrackProcessor;
+  MediaStreamTrack.prototype.clone = function () {
+    const { port1, port2 } = new MessageChannel(), pictures = new Processor({ track: this }).readable.getReader();
+    port1.onmessage = async () => { // the worker is ready for the next one
+      const { value } = await pictures.read();
+      port1.postMessage(value, [value]);
+    };
+    window.tracks.push(Object.assign(port2, { readyState: "live", stop() { this.readyState = "ended"; } }));
+    return port2;
+  };
+  const inWorkers = `globalThis.MediaStreamTrackProcessor = class {
+    constructor({ track }) {
+      this.readable = new ReadableStream({
+        pull(camera) {
+          return new Promise(resolve => {
+            track.onmessage = ({ data }) => resolve(camera.enqueue(data));
+            track.postMessage("next");
+          });
+        },
+        cancel() { track.onmessage = null; },
+      }, { highWaterMark: 0 });
+    }
+  };`;
+  URL.createObjectURL = code => address.call(URL, new Blob([inWorkers, code]));
 }
 
 /**
@@ -134,14 +179,15 @@ export function test(name, body) {
  * Opens the page for one test, as a new visitor who allows the camera. `film` is what the camera sees, one of those in
  * tests/films: the page then reads it with the real face finder and the real network. With a `scene`, the settings and the
  * `place` that drawnCamera takes, the face finder is real, but the network is a stand-in that always sees a pulse of 72;
- * if `stuck`, the third stretch takes it 10 seconds. Without either a stand-in finds the face at `face`, or never if that
- * is null, and the chest from `chest` down, or not at all. `refusal` is the error the browser answers with instead of a
- * picture; without permission it is Chromium's own. `browserOptions` are Playwright's.
+ * if `stuck`, the third stretch takes it 10 seconds. With `safari` the pictures come as they do there. Without a film or a
+ * scene a stand-in finds the face at `face`, or never if that is null, and the chest from `chest` down, or not at all; if
+ * `slow`, it never gets that far. `refusal` is the error the browser answers with instead of a picture; without permission
+ * it is Chromium's own. `browserOptions` are Playwright's.
  */
 export async function visit(t, options = {}) {
   const {
-    at = "", film = "", scene, stuck = false, face = [0.3, 0.2, 0.7, 0.6], chest = 0.7, permissions = ["camera"], refusal,
-    ...browserOptions
+    at = "", film = "", scene, stuck = false, safari = false, face = [0.3, 0.2, 0.7, 0.6], chest = 0.7,
+    slow = false, permissions = ["camera"], refusal, ...browserOptions
   } = options;
   const context = await (await browserFor(film || "empty-room")).newContext({ permissions, ...browserOptions });
   t.after(() => context.close());
@@ -152,8 +198,9 @@ export async function visit(t, options = {}) {
     await page.addInitScript({ content: `(${drawnCamera})(${drawn}, ${place})` });
     await replace("network.js", sees72(stuck));
   } else if (!film) {
-    await replace("pulse.js", standIn({ face, chest }));
+    await replace("pulse.js", standIn({ face, chest }, slow));
   }
+  if (safari) await page.addInitScript(likeSafari);
   page.setDefaultTimeout(10_000); // each step takes well under a second, unless the computer is busy
   await page.addInitScript(refusal => {
     const devices = navigator.mediaDevices, open = devices.getUserMedia.bind(devices);

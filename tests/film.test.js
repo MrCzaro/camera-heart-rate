@@ -12,7 +12,7 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     await start(page);
     const loaded = asked.splice(0);
     assert.ok(loaded.includes(`GET ${address}model/physnet-v3.onnx`)); // so the test hears the background work too
-    const own = [`GET ${address}`, `GET blob:${address}`]; // the second are the workers, which are made inside the page
+    const own = [`GET ${address}`, `GET blob:${new URL(address).origin}/`]; // the second are the workers, which are made inside the page
     assert.deepEqual(loaded.filter(request => request.includes("?") || !own.some(start => request.startsWith(start))), []);
     const film = await played(page);
     await page.locator(".pulse b:is(.final, .rough, .missing)").waitFor({ timeout: 50_000 }); // when busy a bit later

@@ -18,8 +18,8 @@ describe("fits", { concurrency: 3 }, () => {
   ]) {
     test(`${device} in both languages`, async t => {
       await Promise.all(["", "?lang=pl"].map(async at => {
-        const page = await visit(t, { at, viewport: { width, height } });
-        if (width < 1000) await page.evaluate(() => { document.body.style.fontFamily = "Arial"; }); // as wide as a phone's
+        const phone = width < 1000, page = await visit(t, { at, viewport: { width, height }, isMobile: phone, hasTouch: phone });
+        if (phone) await page.evaluate(() => { document.body.style.fontFamily = "Arial"; }); // as wide as a phone's
         await page.clock.install();
         const bottom = async part => {
           const { y, height } = await page.locator(part).boundingBox();

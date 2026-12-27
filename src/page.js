@@ -4,6 +4,7 @@ import { drawLines } from "./lines.js";
 import { Problem } from "./problem.js";
 import { openPulse } from "./pulse.js";
 import { takeReading } from "./reading.js";
+import { writeReport } from "./report.js";
 import { newWaves } from "./waves.js";
 
 const main = document.querySelector("main"), video = document.querySelector("video");
@@ -12,6 +13,7 @@ const nothing = { pulse: "none", pos: "none", breath: "none", why: "none" };
 const now = { phase: "start", problem: "", ...nothing }; // what the page shows
 let stop; // ends the reading under way
 let waves = newWaves(); // on the lines
+const reports = new URLSearchParams(location.search).has("report"); // asked for in the address
 
 /** Shows the parts of the page that belong to what has changed and to the rest of `now`, as index.html lists them. */
 function show(news) {
@@ -49,6 +51,9 @@ function putFrames(face, below) {
 }
 
 async function start() {
+  // A phone would turn its screen off after half a minute without a touch. It can only be asked not to right at the start.
+  const awake = navigator.wakeLock?.request("screen").catch(() => null);
+  const known = {}; // for the report
   stop = new AbortController();
   waves = newWaves();
   scrollTo(0, 0); // on a small screen the picture may have been scrolled away
@@ -57,7 +62,8 @@ async function start() {
     await takeReading({
       openCamera: () => openCamera(video),
       openPulse,
-      onChange({ phase, seconds, face, chest, heartRate, pos, breathing, why }) {
+      onChange(numbers) {
+        const { phase, seconds, face, chest, heartRate, pos, breathing, why } = known.numbers = numbers;
         const news = {
           phase, pulse: put("pulse", heartRate), pos: put("pos", pos), breath: put("breath", breathing),
           why: why.join(" ") || "none",
@@ -67,21 +73,31 @@ async function start() {
         main.style.setProperty("--seconds", seconds);
       },
       onWave: stretch => waves.add(stretch),
+      onReport: measured => { known.measured = measured; },
       stop: stop.signal,
     });
     show({ phase: "done" });
   } catch (reason) {
-    if (reason instanceof Problem) show({ phase: "problem", problem: reason.why });
-    else if (stop.signal.aborted) show({ phase: "start" });
-    else throw reason;
+    if (reason instanceof Problem) known.problem = reason;
+    else if (!stop.signal.aborted) known.problem = new Problem("unsupported", { cause: reason }); // something is missing
+    show(known.problem ? { phase: "problem", problem: known.problem.why } : { phase: "start" });
   } finally {
     putFrames();
+    main.style.removeProperty("--shape");
+    const lock = await awake;
+    if (reports) writeReport(main, { ...known, awake: Boolean(lock) });
+    lock?.release();
   }
 }
 
 main.addEventListener("click", ({ target }) => {
   if (target.closest("#stop")) stop.abort();
   else if (target.closest(".go")) start();
+});
+
+// The picture has the shape of the camera's own, so that all that is read can be seen. That of an upright phone is narrow.
+video.addEventListener("resize", () => {
+  if (video.videoWidth) main.style.setProperty("--shape", video.videoWidth / video.videoHeight);
 });
 
 // The camera runs only while the visitor can see the page.
