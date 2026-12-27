@@ -115,6 +115,7 @@ main:has(.breath b:is(.final, .rough)) .last::before { border-color: var(--breat
 .accuracy b { display: block; margin-bottom: 16px; font-weight: 600; font-size: 64px; line-height: .8; letter-spacing: -.055em; color: var(--pulse); }
 .accuracy strong { display: block; font-size: 19px; font-weight: 650; }
 footer { grid-column: 1 / -1; font-size: 15px; }
+.accuracy footer p { max-width: none; }
 
 
 /* ---------- smaller windows: the camera's picture, Stop, the minute and all three numbers fit in at once ---------- */

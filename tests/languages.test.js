@@ -31,9 +31,17 @@ test("one switch turns every word Polish, and back", async t => {
   assert.equal(await page.title(), "Tętno z kamery");
   assert.ok(polish.includes("Włącz kamerę"));
   const same = new Set(polish.filter(text => english.includes(text) && /\p{L}{3}/u.test(text))); // numbers and signs may be
-  assert.deepEqual([...same], ["PhysNet v3", "POS", "Stop", "Start", "CRVSE"]); // names, and two words Polish has too
+  assert.deepEqual([...same], ["PhysNet v3", "POS", "Stop", "Start", "Cezary Tubacki", "CRVSE"]); // names, and two words Polish has too
   await page.getByRole("button", { name: "English" }).click();
   assert.deepEqual(await texts(page), english);
+});
+
+test("both languages tell the same numbers", async t => {
+  const page = await visit(t), both = await page.evaluate(() =>
+    [...document.querySelectorAll(".en")].map(one => [one.textContent, one.nextElementSibling.textContent]));
+  const numbers = text => (text.replaceAll(",", ".").match(/\d+(\.\d+)?/g) ?? []).toSorted();
+  assert.ok(both.some(([english]) => numbers(english).length));
+  for (const [english, polish] of both) assert.deepEqual(numbers(polish), numbers(english), english);
 });
 
 test("a link can open the page in Polish, and nothing is stored to remember it", async t => {

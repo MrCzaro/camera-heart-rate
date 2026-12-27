@@ -8,6 +8,16 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <title>Camera heart rate</title>
 <meta name="description" content="Your heart rate and breathing from your camera, worked out inside your browser. Your video stays on your device.">
+<!-- What a chat or a social network shows with a link to this page. Only whole addresses work there. -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://mrczaro.github.io/camera-heart-rate/">
+<meta property="og:title" content="Camera heart rate">
+<meta property="og:description" content="Your face shows your pulse. A small neural network reads it from your camera, inside your browser.">
+<meta property="og:image" content="https://mrczaro.github.io/camera-heart-rate/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lines run from the face and the chest of a grey figure to three numbers: 72 beats, 72 beats and 15 breaths a minute.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="src/language.js"></script>
@@ -375,19 +385,19 @@
     <span class="en">How accurate is it?</span>
     <span class="pl">Jak dokładny jest pomiar?</span>
   </h2>
-  <p class="en"><b>0.3</b>beats a minute: the average error for 58 people filmed like those the network learned from.</p>
-  <p class="pl"><b>0,3</b>uderzenia na minutę: średni błąd u&nbsp;58 osób nagranych tak jak te, na których uczyła się sieć.</p>
-  <p class="en"><b>3.8</b>beats a minute for 54 people filmed by another laboratory.</p>
-  <p class="pl"><b>3,8</b>uderzenia na minutę u&nbsp;54 osób nagranych przez inne laboratorium.</p>
-  <p class="en"><strong>Not tested live.</strong> Both errors come from recorded video of people sitting still.</p>
-  <p class="pl"><strong>Bez testu na żywo.</strong> Oba błędy policzono na nagraniach osób siedzących nieruchomo.</p>
+  <p class="en"><b>0.5</b>beats a minute: the average error for 58 people filmed like those the network learned from.</p>
+  <p class="pl"><b>0,5</b>uderzenia na minutę: średni błąd u&nbsp;58 osób nagranych tak jak te, na których uczyła się sieć.</p>
+  <p class="en"><b>3.6</b>beats a minute for 54 people filmed by another laboratory.</p>
+  <p class="pl"><b>3,6</b>uderzenia na minutę u&nbsp;54 osób nagranych przez inne laboratorium.</p>
+  <p class="en"><strong>Hardly tested live.</strong> Both errors come from the first 30&nbsp;seconds of recorded videos of people sitting still. Five live readings of one person were within 2&nbsp;beats of a finger oximeter.</p>
+  <p class="pl"><strong>Prawie bez testów na żywo.</strong> Oba błędy policzono na pierwszych 30&nbsp;sekundach nagrań osób siedzących nieruchomo. Pięć pomiarów na żywo u&nbsp;jednej osoby różniło się od pulsoksymetru o&nbsp;najwyżej 2&nbsp;uderzenia.</p>
   <p class="en"><strong>Weaker on darker skin.</strong> Two of 60 people got no number; both had dark skin.</p>
   <p class="pl"><strong>Słabszy przy ciemnej skórze.</strong> Dwie z&nbsp;60 osób nie dostały wyniku, obie miały ciemną skórę.</p>
   <p class="en"><strong>Not a medical device.</strong> Breathing is still an experiment.</p>
   <p class="pl"><strong>To nie wyrób medyczny.</strong> Pomiar oddechu to dopiero eksperyment.</p>
   <footer>
-    <span class="en">Code: Apache 2.0. Network: CC BY-NC-SA 4.0, no commercial use. From the</span><span class="pl">Kod: Apache 2.0. Sieć: CC BY-NC-SA 4.0, bez użytku komercyjnego. Z&nbsp;projektu</span>
-    <a href="https://github.com/MrCzaro/QualityPhys---CRVSE-Project">CRVSE</a><span class="en"> project.</span><span class="pl">.</span>
+    <p class="en">Made by <a href="https://github.com/MrCzaro">Cezary Tubacki</a> as part of the <a href="https://github.com/MrCzaro/QualityPhys---CRVSE-Project">CRVSE</a> project. <a href="https://github.com/MrCzaro/camera-heart-rate">Code</a>: Apache 2.0. Network: CC BY-NC-SA 4.0, no commercial use.</p>
+    <p class="pl">Wykonanie: <a href="https://github.com/MrCzaro">Cezary Tubacki</a>, w&nbsp;ramach projektu <a href="https://github.com/MrCzaro/QualityPhys---CRVSE-Project">CRVSE</a>. <a href="https://github.com/MrCzaro/camera-heart-rate">Kod</a>: Apache 2.0. Sieć: CC BY-NC-SA 4.0, bez użytku komercyjnego.</p>
   </footer>
 </section>
 
