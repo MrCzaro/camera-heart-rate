@@ -3,20 +3,30 @@
 A web page that reads your heart rate from your camera in 30 seconds and your breathing in 60. Everything happens
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
-**Where it stands: step 6 of 8.** The page reads your heart rate in two ways, with a neural network and with a formula,
+**Where it stands: step 7 of 8.** The page reads your heart rate in two ways, with a neural network and with a formula,
 and your breathing from the movement of your chest. It checks whether each number can be trusted, and shows the waves it
-reads them from.
+reads them from. It is made for phones too, and is now being tried on them.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
 
 ## Try it
 
-You need [Node](https://nodejs.org) 24.2 or newer, and Chrome or Edge on a computer. Phones come in step 7.
+You need [Node](https://nodejs.org) 24.2 or newer, and Chrome or Edge on a computer.
 
     npm start
 
 Then open the address it prints. Only your own computer can reach it.
+
+## On a phone
+
+A phone lets a page use its camera only at a secure address (https), so there the page has to be online. On Android open
+it in Chrome, on an iPhone in Safari, with iOS 18 or newer. Put the phone on its side and lean it against something: the
+network learned from pictures that are wider than high, and a hand is never still. The first visit loads about 36 MB.
+
+To see how a new device copes, add `?report` to the address. Below the numbers the page then writes how many pictures came
+and how many were lost, how long each part of the work took, and what went wrong, if anything did. There is no picture in
+it, and it stays on the page.
 
 ## How it reads your heart rate
 
@@ -98,7 +108,8 @@ Breathing has its own checks, over the whole minute. It does not mind a slower c
 | The movement is clear | | the rhythm is not, or the two ways to read it do not agree |
 
 The minute begins only when your face fits in the picture, with some room around it, and keeps still for a moment. If
-breathing can't be read anyway, the camera goes off after the 30 seconds.
+you hold a phone upright, the page asks you to turn it first; after 8 seconds it begins as it is. Turning it later ends
+the reading. If breathing can't be read anyway, the camera goes off after the 30 seconds.
 
 All limits but one are those of the project's Python app, where they were set on recordings of people at rest; that the
 two ways to read the breathing must agree is new. The network can take the rhythm of a nodding head for a pulse and be
@@ -151,11 +162,13 @@ long as a real one, so give them a minute or two.
 | `src/stretches.js` | cuts what was measured into stretches of about 5 seconds |
 | `src/median.js`, `src/average.js` | the middle one of several numbers, their average, and how far they spread |
 | `src/problem.js` | the reasons why a reading can't start or go on |
+| `src/report.js` | how a device copes, for trying a new one |
 | `src/lines.js` | draws the lines from the picture to the numbers |
 | `src/waves.js` | the waves on them, at the pace of life |
 | `src/language.js` | switches between English and Polish |
 | `tools/serve.js` | shows the page on your own computer |
 | `tools/to-onnx.py` | turned the network into a file that browsers can run |
+| `.nojekyll` | has GitHub Pages publish the files just as they are |
 | `tests/` | what the page promises, checked in a real browser and against the project's app in Python |
 
 ## Licences
