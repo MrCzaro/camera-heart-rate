@@ -1,6 +1,7 @@
 // Where the face is in the camera's picture, and the small picture of it that the network gets. Both are made as in the
 // CRVSE project's Python app, because the network learned from such pictures.
 import { median } from "./median.js";
+import { shares, shrinker } from "./shrink.js";
 
 export const SMALL = 72; // the small picture's width and height
 const ROOM = 1.6; // the area cut out is this many times as large as the face
@@ -27,40 +28,12 @@ export function areaOf(looks) {
 
 /**
  * Cuts the area out of pictures of this size and makes it small. Gives a function from a picture's pixels, red, green,
- * blue and a fourth value each, to those of the small one, red, green and blue. A small pixel averages all it covers.
+ * blue and a fourth value each, to those of the small one, red, green and blue.
  */
-export function shrinker([left, top, right, bottom], width, height) {
-  const x0 = Math.max(0, Math.trunc(left * width)), y0 = Math.max(0, Math.trunc(top * height));
-  const across = shares(Math.min(width, Math.trunc(right * width)) - x0);
-  const down = shares(Math.min(height, Math.trunc(bottom * height)) - y0);
-  const line = new Float32Array(SMALL * 3), sums = new Float32Array(SMALL * SMALL * 3); // 32 bits, as in the app
-  return pixels => {
-    sums.fill(0);
-    for (let j = 0; j < down.share.length; j++) {
-      const start = ((y0 + down.from[j]) * width + x0) * 4, end = down.to[j] * line.length;
-      line.fill(0);
-      for (let i = 0; i < across.share.length; i++) {
-        const from = start + across.from[i] * 4, to = across.to[i] * 3, share = across.share[i];
-        line[to] += Math.fround(pixels[from] * share);
-        line[to + 1] += Math.fround(pixels[from + 1] * share);
-        line[to + 2] += Math.fround(pixels[from + 2] * share);
-      }
-      for (let i = 0; i < line.length; i++) sums[end + i] += Math.fround(line[i] * down.share[j]);
-    }
-    return new Uint8Array(new Uint8ClampedArray(sums).buffer); // clamping also rounds, a half to the even side
+export function cutter([left, top, right, bottom], width, height) {
+  const inside = (from, to, count) => {
+    const first = Math.max(0, Math.trunc(from * count));
+    return shares(first, Math.min(count, Math.trunc(to * count)) - first, SMALL);
   };
-}
-
-/** How `count` pixels in a row become SMALL ones: which one goes into which, and what share of that one it is. */
-function shares(count) {
-  const wide = count / SMALL, from = [], to = [], share = [];
-  for (let small = 0; small < SMALL; small++) {
-    const start = small * wide, end = Math.min(start + wide, count);
-    for (let pixel = Math.floor(start); pixel < end; pixel++) {
-      from.push(pixel);
-      to.push(small);
-      share.push((Math.min(end, pixel + 1) - Math.max(start, pixel)) / wide);
-    }
-  }
-  return { from: Uint16Array.from(from), to: Uint8Array.from(to), share: Float32Array.from(share) };
+  return shrinker(inside(left, right, width), inside(top, bottom, height), width);
 }

@@ -4,21 +4,22 @@ import { drawLines } from "./lines.js";
 import { Problem } from "./problem.js";
 import { openPulse } from "./pulse.js";
 import { takeReading } from "./reading.js";
+import { newWaves } from "./waves.js";
 
 const main = document.querySelector("main"), video = document.querySelector("video");
 const frame = document.querySelector(".face"), chest = document.querySelector(".torso");
-const numbers = { pulse: document.querySelector(".pulse b"), pos: document.querySelector(".pos b") };
-const now = { phase: "start", problem: "", pulse: "none", pos: "none", why: "none" }; // what the page shows
+const nothing = { pulse: "none", pos: "none", breath: "none", why: "none" };
+const now = { phase: "start", problem: "", ...nothing }; // what the page shows
 let stop; // ends the reading under way
+let waves = newWaves(); // on the lines
 
 /** Shows the parts of the page that belong to what has changed and to the rest of `now`, as index.html lists them. */
 function show(news) {
   Object.assign(now, news);
-  main.dataset.phase = now.phase;
-  for (const [row, number] of Object.entries(numbers)) number.className = now[row];
-  const listed = { show: now.phase, problem: now.problem, pulse: now.pulse, pos: now.pos, why: now.why };
+  const { phase, ...listed } = now;
+  main.dataset.phase = listed.show = phase;
   for (const part of main.querySelectorAll(Object.keys(listed).map(name => `[data-${name}]`))) {
-    const fits = ([name, value]) => part.dataset[name]?.split(" ").includes(value) ?? true;
+    const fits = ([name, values]) => part.dataset[name]?.split(" ").some(one => values.split(" ").includes(one)) ?? true;
     part.toggleAttribute("hidden", !Object.entries(listed).every(fits));
   }
   // Someone using the keyboard goes on from the button that replaced the one they pressed.
@@ -28,31 +29,44 @@ function show(news) {
   }
 }
 
-/** Puts the red frame around the part of the picture that is read, or back to where a face should be. */
-function putFrame(face) {
+/** Shows in a row the number that numbers.js describes. Gives the word for how far it is, as index.html lists them. */
+function put(row, { rate, rough, final }) {
+  const number = rate === null ? "–" : `${Math.round(rate)}`;
+  for (const place of main.querySelectorAll(`.${row} b, [data-number="${row}"]`)) {
+    if (place.textContent !== number) place.textContent = number; // or a screen reader would say it again and again
+  }
+  const word = rate === null ? final ? "missing" : "none" : !final ? "so-far" : rough ? "rough" : "final";
+  return main.querySelector(`.${row} b`).className = word;
+}
+
+/** Puts the frames around the parts of the picture that are read, or back to where a face and a chest should be. */
+function putFrames(face, below) {
   const [left, top, right, bottom] = face ?? [];
   // The visitor sees the picture as in a mirror, so its left side is on the right.
   frame.style.inset = face ? [top, left, 1 - bottom, 1 - right].map(share => `${share * 100}%`).join(" ") : "";
-  chest.style.top = face ? `max(77.5%, ${bottom * 100 + 3}%)` : ""; // the blue frame stays below the red one
+  chest.style.top = below ? `${below * 100 + 1}%` : ""; // all that is below the red frame, up to the picture's edges
+  chest.hidden = Boolean(face && !below);
 }
 
 async function start() {
   stop = new AbortController();
+  waves = newWaves();
   scrollTo(0, 0); // on a small screen the picture may have been scrolled away
-  show({ phase: "asking" });
+  show({ phase: "asking", ...nothing });
   try {
     await takeReading({
       openCamera: () => openCamera(video),
       openPulse,
-      onChange: ({ phase, seconds, face, heartRate, pos, why, final }) => {
-        const state = one => !final ? one ? "so-far" : "none" : !one ? "missing" : one.rough ? "rough" : "final";
-        const news = { phase, pulse: state(heartRate), pos: state(pos), why: why ?? "none" };
+      onChange({ phase, seconds, face, chest, heartRate, pos, breathing, why }) {
+        const news = {
+          phase, pulse: put("pulse", heartRate), pos: put("pos", pos), breath: put("breath", breathing),
+          why: why.join(" ") || "none",
+        };
         if (Object.keys(news).some(part => news[part] !== now[part])) show(news);
-        putFrame(face);
+        putFrames(face, chest);
         main.style.setProperty("--seconds", seconds);
-        numbers.pulse.textContent = heartRate ? Math.round(heartRate.rate) : "–";
-        numbers.pos.textContent = pos ? Math.round(pos.rate) : "–";
       },
+      onWave: stretch => waves.add(stretch),
       stop: stop.signal,
     });
     show({ phase: "done" });
@@ -61,7 +75,7 @@ async function start() {
     else if (stop.signal.aborted) show({ phase: "start" });
     else throw reason;
   } finally {
-    putFrame();
+    putFrames();
   }
 }
 
@@ -76,7 +90,12 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let drawn = 0;
 requestAnimationFrame(function draw(time) {
-  drawLines(main, calm.matches ? 0 : time / 1000);
   requestAnimationFrame(draw);
+  if (time - drawn < 10) return; // a screen that shows 120 pictures a second needs only every other one
+  drawn = time;
+  if (now.phase !== "done" && !calm.matches) waves.play(time / 1000);
+  if (now.phase === "done" && calm.matches) waves.end();
+  drawLines(main, calm.matches ? 0 : time / 1000, waves);
 });

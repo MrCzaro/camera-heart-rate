@@ -3,16 +3,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fits, held, judge } from "../src/checks.js";
+import { fits, held, judge, judgeBreathing } from "../src/checks.js";
 
 const app = JSON.parse(readFileSync(new URL("app-answers.json", import.meta.url), "utf8"));
 const face = app.looks_later[0].looks[0], always = Array(12).fill(face);
 const every = pace => Array.from({ length: 301 }, (_, i) => i / pace); // the times of pictures, so many a second
-const good = { area: app.held, shape: 4 / 3, looks: always, times: every(30), motion: { far: 0.1, regular: 0 } };
+const good = { area: app.held, shape: 4 / 3, chest: true, looks: always, times: every(30), motion: { far: 0.1, regular: 0 } };
 
 /** The verdict in the app's three words, for a reading that is good but for this. */
-const verdict = news => {
-  const { refused, why } = judge({ ...good, ...news });
+const verdict = (news, judged = judge) => {
+  const { refused, why } = judged({ ...good, ...news });
   return refused ? "refused" : why ? "rough" : "fine";
 };
 
@@ -75,4 +75,27 @@ test("of several reasons the one that matters most is given: first those that le
   assert.equal(why({ looks: Array(12).fill([]), motion: { far: 2, regular: 0 } }), "away");
   assert.equal(why({ looks: two, times: every(14) }), "slow");
   assert.equal(why({ looks: two, times: every(24), shape: 3 / 4 }), "second");
+});
+
+/** The same for breathing. The page looks for the face twice as often then, because the whole minute counts. */
+const breathing = ({ looks = always, ...news }) => verdict({ looks: looks.flatMap(one => [one, one]), ...news }, judgeBreathing);
+
+test("for breathing the face has to stay in its area, and alone, and the head still, as in the Python app", () => {
+  for (const { name, looks, verdict: theirs } of app.looks_later) assert.equal(breathing({ looks }), theirs, name);
+  for (const { name, far, regular, verdict: theirs } of app.ways) assert.equal(breathing({ motion: { far, regular } }), theirs, name);
+});
+
+test("breathing can also be read from a slower or faster camera, as in the Python app, and from a phone held upright", () => {
+  for (const { pace, read } of app.breath_paces) {
+    assert.equal(breathing({ times: every(pace) }), read ? "fine" : "refused", `${pace} a second`);
+  }
+  assert.equal(breathing({ shape: 3 / 4 }), "fine");
+});
+
+test("breathing needs the chest in the picture, and without it that is the reason, whatever else is wrong", () => {
+  const why = news => judgeBreathing({ ...good, ...news }).why;
+  assert.equal(breathing({ chest: null }), "refused");
+  assert.equal(why({ chest: null, times: every(14), looks: [face, [], [], [], [], []], motion: { far: 2, regular: 0 } }), "chest");
+  assert.equal(why({ times: every(14) }), "slow");
+  assert.equal(why({ times: every(30).filter((_, i) => i % 6 < 3) }), "device"); // 15 a second are left of 30
 });

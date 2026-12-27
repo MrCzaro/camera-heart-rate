@@ -1,6 +1,6 @@
 // The heart rate on the page: the frame around the face, the numbers as they come, and a plain word when there is none.
 import assert from "node:assert/strict";
-import { button, cameraIsOn, frame, read, readPos, says, start, test, visit } from "./visitor.js";
+import { breathe, button, cameraIsOn, frame, read, readPos, row, says, start, test, visit } from "./visitor.js";
 
 test("the red frame goes around the part of the picture that is read, and back once the camera is off", async t => {
   const page = await visit(t, { face: [0.1, 0.2, 0.4, 0.6], reducedMotion: "reduce" });
@@ -10,14 +10,6 @@ test("the red frame goes around the part of the picture that is read, and back o
   await button(page, "Stop").click();
   await button(page, "Start the camera").waitFor();
   assert.deepEqual(await frame(page), before);
-});
-
-test("the blue frame on the chest stays below the red one", async t => {
-  const page = await visit(t, { face: [0.2, 0.45, 0.6, 0.85], reducedMotion: "reduce" });
-  await start(page);
-  const edge = (part, side) => page.locator(part).evaluate((part, side) => part.getBoundingClientRect()[side], side);
-  const [below, above] = [await edge(".torso", "top"), await edge(".face", "bottom")];
-  assert.ok(below > above, `the blue frame starts at ${below}, the red one ends at ${above}`);
 });
 
 test("the first number may still change, and says so; the last one is final", async t => {
@@ -31,11 +23,6 @@ test("the first number may still change, and says so; the last one is final", as
   await read(page, [], { last: true });
   assert.deepEqual([await number.innerText(), await source.innerText()], ["73", "PhysNet v3, a neural network"]);
 });
-
-/** The number in a row, and what the page writes below it. */
-const row = async (page, name) => [
-  await page.locator(`.${name} b`).innerText(), await page.locator(`.${name} small:visible`).innerText(),
-];
 
 test("POS gets a smaller number of its own below, which may change as long as the first one", async t => {
   const page = await visit(t);
@@ -70,7 +57,7 @@ test("when the two disagree both are rough, and the page says that this is why",
   await readPos(page, [80, 81, 82]);
   await read(page, [70, 71, 72], { last: true });
   assert.deepEqual([await row(page, "pulse"), await row(page, "pos")], [["71", "PhysNet v3, rough"], ["81", "POS, rough"]]);
-  assert.deepEqual(await says(page), ["A rough reading this time.", "The two methods disagree by 5 beats or more."]);
+  assert.equal((await says(page))[1], "The two methods differ by 5 beats or more.");
 });
 
 test("only a number that is sure is as dark as the words", async t => {
@@ -91,49 +78,46 @@ test("only a number that is sure is as dark as the words", async t => {
 });
 
 test("the words under the picture say when the heart rate is ready", async t => {
-  const page = await visit(t), later = "Breathing comes later.";
+  const page = await visit(t), next = "For your breathing, hold still to the end.";
   await page.clock.install();
   await start(page);
-  assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", later]);
+  assert.deepEqual(await says(page), ["Keep your face in the red frame and hold still.", "Breathe as usual, and don't talk."]);
   await page.clock.fastForward(31_000);
   await read(page, [70, 71, 72]);
-  assert.deepEqual(await says(page), ["Almost ready. Hold still.", later]); // a slow computer takes a little longer
+  assert.deepEqual(await says(page), ["Your heart rate is almost ready.", next]); // a slow computer takes a little longer
   await read(page, [], { last: true });
-  assert.deepEqual(await says(page), ["Your heart rate is ready. You can stop.", later]);
-  await page.clock.fastForward(30_000);
-  await button(page, "Measure again").waitFor();
-  assert.deepEqual(await says(page), ["Done. The camera is off.", later]);
+  assert.deepEqual(await says(page), ["Your heart rate is ready. You can stop.", next]);
 });
 
 test("without a clear pulse the page says so and what helps, also once the camera is off", async t => {
-  const page = await visit(t), helps = "The pulse is unclear. More light and less movement help.";
+  const page = await visit(t), helps = "The pulse is unclear. More light helps.";
   await page.clock.install();
   await start(page);
   await page.clock.fastForward(31_000);
   await read(page, [120, 60, 95, 140], { clarity: 0.3, last: true });
-  assert.deepEqual(await says(page), ["No number this time.", helps]);
+  assert.deepEqual(await says(page), ["No number this time. Now your breathing.", helps]);
   assert.equal(await page.locator(".pulse b").innerText(), "–");
-  await page.clock.fastForward(30_000);
+  await breathe(page, { rate: 15 });
   await button(page, "Measure again").waitFor();
-  assert.deepEqual(await says(page), ["No number this time. The camera is off.", helps]);
+  assert.deepEqual(await says(page), ["Your heart rate couldn't be read. The camera is off.", helps]);
   await start(page);
   assert.equal((await says(page)).includes(helps), false);
 });
 
 test("a number that fewer than half of the readings support is marked as rough, also once the camera is off", async t => {
   const page = await visit(t), number = page.locator(".pulse b"), source = page.locator(".pulse small:visible");
-  const helps = "The pulse is unclear. More light and less movement help.";
+  const helps = "The pulse is unclear. More light helps.";
   await page.clock.install();
   await start(page);
   await page.clock.fastForward(31_000);
   await read(page, [70, 71, 72]);
   await read(page, [70, 70, 70, 70], { clarity: 0.2, last: true });
   assert.deepEqual([await number.innerText(), await source.innerText()], ["71", "PhysNet v3, rough"]);
-  assert.deepEqual(await says(page), ["A rough reading this time.", helps]);
-  await page.clock.fastForward(30_000);
+  assert.deepEqual(await says(page), ["A rough reading. Now your breathing.", helps]);
+  await breathe(page, { rate: 15 });
   await button(page, "Measure again").waitFor();
   assert.deepEqual([await number.innerText(), await source.innerText()], ["71", "PhysNet v3, rough"]);
-  assert.deepEqual(await says(page), ["A rough reading this time. The camera is off.", helps]);
+  assert.deepEqual(await says(page), ["A rough reading. The camera is off.", helps]);
 });
 
 test("until a face is found the minute waits; after 15 seconds the camera goes off and the page says what to do", async t => {

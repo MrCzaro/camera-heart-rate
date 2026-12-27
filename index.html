@@ -7,7 +7,7 @@
 <!-- With this line the browser itself refuses to load or send anything beyond this page's own files. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <title>Camera heart rate</title>
-<meta name="description" content="Your heart rate from your camera, worked out inside your browser. Your video stays on your device.">
+<meta name="description" content="Your heart rate and breathing from your camera, worked out inside your browser. Your video stays on your device.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="src/language.js"></script>
@@ -28,8 +28,8 @@
 
 <!-- Parts of the page come and go. data-show lists the phases in which one is shown: start, asking, getting-ready,
      heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, missing;
-     data-why for the reasons why it is rough or missing, as src/checks.js and src/reading.js give them, or none; data-pos
-     for how far the number of POS is. -->
+     data-pos for that of POS and data-breath for the breathing; data-why for the reasons why one of them is rough or
+     missing, as src/checks.js, src/numbers.js and src/reading.js give them, or none. -->
 <main data-phase="start">
   <figure class="picture">
     <video muted playsinline></video>
@@ -122,7 +122,7 @@
         <p class="en">Sit facing the camera with light on your face, then try again.</p>
         <p class="pl">Usiądź przodem do kamery, ze światłem na twarzy, i&nbsp;spróbuj ponownie.</p>
       </div>
-      <div data-problem="close" hidden>
+      <div data-problem="close chest" hidden>
         <h2>
           <span class="en">Your face is too near the edge</span>
           <span class="pl">Twarz jest za blisko krawędzi</span>
@@ -173,27 +173,35 @@
     <div class="row pulse">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
-        <small class="en">PhysNet v3<span class="roomy" data-pulse="none final missing">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span></small>
-        <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final missing">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span></small></p>
+        <small class="en">PhysNet v3<span class="roomy" data-pulse="none final">, a neural network</span><span data-pulse="so-far" hidden>, so far</span><span data-pulse="rough" hidden>, rough</span><span data-pulse="missing" hidden>, no number</span></small>
+        <small class="pl">PhysNet v3<span class="roomy" data-pulse="none final">, sieć neuronowa</span><span data-pulse="so-far" hidden>, na razie</span><span data-pulse="rough" hidden>, niepewne</span><span data-pulse="missing" hidden>, bez wyniku</span></small></p>
     </div>
     <div class="row pos">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">beats a minute</span><span class="pl">uderzeń na minutę</span></span>
         <small class="en">POS<span class="roomy" data-pos="none final">, a formula, to compare</span><span data-pos="so-far" hidden>, so far</span><span data-pos="rough" hidden>, rough</span><span data-pos="missing" hidden>, no number</span></small>
-        <small class="pl">POS<span class="roomy" data-pos="none final">, wzór do porównania</span><span data-pos="so-far" hidden>, na razie</span><span data-pos="rough" hidden>, niepewne</span><span data-pos="missing" hidden>, bez wyniku</span></small></p>
+        <small class="pl">POS<span class="roomy" data-pos="none final">, wzór, dla porównania</span><span data-pos="so-far" hidden>, na razie</span><span data-pos="rough" hidden>, niepewne</span><span data-pos="missing" hidden>, bez wyniku</span></small></p>
     </div>
     <div class="row breath">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">breaths a minute</span><span class="pl">oddechów na minutę</span></span>
-        <small class="en"><span class="roomy">from your chest, </span>experimental</small>
-        <small class="pl"><span class="roomy">z&nbsp;klatki piersiowej, </span>eksperyment</small></p>
+        <small class="en"><span class="roomy" data-breath="none final">from your chest, </span><span data-breath="none final rough">experimental</span><span data-breath="rough" hidden>, rough</span><span data-breath="missing" hidden>no number</span></small>
+        <small class="pl"><span class="roomy" data-breath="none final">z&nbsp;klatki piersiowej, </span><span data-breath="none final rough">eksperyment</span><span data-breath="rough" hidden>, niepewny</span><span data-breath="missing" hidden>bez wyniku</span></small></p>
     </div>
   </section>
-
 
   <section class="minute">
     <div class="now">
       <div role="status">
+        <!-- The numbers for a screen reader, which says all that is new in here. -->
+        <p class="heard" data-pulse="final rough" hidden>
+          <span class="en">Heart rate: <b data-number="pulse"></b> a minute<span data-pulse="rough" hidden>, rough</span>.</span>
+          <span class="pl">Tętno: <b data-number="pulse"></b> na minutę<span data-pulse="rough" hidden>, wynik niepewny</span>.</span>
+        </p>
+        <p class="heard" data-breath="final rough" hidden>
+          <span class="en">Breathing: <b data-number="breath"></b> a minute<span data-breath="rough" hidden>, rough</span>.</span>
+          <span class="pl">Oddech: <b data-number="breath"></b> na minutę<span data-breath="rough" hidden>, wynik niepewny</span>.</span>
+        </p>
         <p data-show="start">
           <span class="en">Heart rate in 30 seconds, breathing in 60.</span>
           <span class="pl">Tętno po 30 sekundach, oddech po 60.</span>
@@ -210,6 +218,10 @@
           <span class="en">Sit further back, in the middle of the picture.</span>
           <span class="pl">Usiądź dalej, na środku obrazu.</span>
         </p>
+        <p data-show="getting-ready" data-why="chest" hidden>
+          <span class="en">Sit further back, so your chest shows too.</span>
+          <span class="pl">Usiądź dalej, by było widać klatkę piersiową.</span>
+        </p>
         <p data-show="getting-ready" data-why="moving" hidden>
           <span class="en">Getting ready. Hold still.</span>
           <span class="pl">Przygotowuję pomiar. Nie ruszaj się.</span>
@@ -219,30 +231,34 @@
           <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
         </p>
         <p data-show="breathing" data-pulse="none so-far" hidden>
-          <span class="en">Almost ready. Hold still.</span>
-          <span class="pl">Już prawie. Nie ruszaj się.</span>
+          <span class="en">Your heart rate is almost ready.</span>
+          <span class="pl">Tętno już prawie gotowe.</span>
         </p>
         <p data-show="breathing" data-pulse="final" hidden>
           <span class="en">Your heart rate is ready. You can stop.</span>
           <span class="pl">Tętno gotowe. Możesz zakończyć.</span>
         </p>
         <p data-show="breathing" data-pulse="rough" hidden>
-          <span class="en">A rough reading this time.</span>
-          <span class="pl">Tym razem wynik jest niepewny.</span>
+          <span class="en">A rough reading. Now your breathing.</span>
+          <span class="pl">Wynik niepewny. Teraz oddech.</span>
         </p>
         <p data-show="breathing" data-pulse="missing" hidden>
-          <span class="en">No number this time.</span>
-          <span class="pl">Tym razem bez wyniku.</span>
+          <span class="en">No number this time. Now your breathing.</span>
+          <span class="pl">Tym razem bez wyniku. Teraz oddech.</span>
         </p>
         <p data-show="done" data-pulse="none so-far final" hidden>
           <span class="en">Done. The camera is off.</span>
           <span class="pl">Gotowe. Kamera jest wyłączona.</span>
         </p>
         <p data-show="done" data-pulse="rough" hidden>
-          <span class="en">A rough reading this time. The camera is off.</span>
-          <span class="pl">Tym razem wynik jest niepewny. Kamera jest wyłączona.</span>
+          <span class="en">A rough reading. The camera is off.</span>
+          <span class="pl">Wynik niepewny. Kamera jest wyłączona.</span>
         </p>
-        <p data-show="done" data-pulse="missing" hidden>
+        <p data-show="done" data-pulse="missing" data-breath="final rough" hidden>
+          <span class="en">Your heart rate couldn't be read. The camera is off.</span>
+          <span class="pl">Nie udało się odczytać tętna. Kamera jest wyłączona.</span>
+        </p>
+        <p data-show="done" data-pulse="missing" data-breath="none missing" hidden>
           <span class="en">No number this time. The camera is off.</span>
           <span class="pl">Tym razem bez wyniku. Kamera jest wyłączona.</span>
         </p>
@@ -250,17 +266,21 @@
           <span class="en">The camera is off.</span>
           <span class="pl">Kamera jest wyłączona.</span>
         </p>
-        <p class="note" data-show="getting-ready heart-rate breathing done" data-why="none" hidden>
-          <span class="en">Breathing comes later.</span>
-          <span class="pl">Oddech dojdzie później.</span>
+        <p class="note" data-show="getting-ready heart-rate" data-why="none" hidden>
+          <span class="en">Breathe as usual, and don't talk.</span>
+          <span class="pl">Oddychaj normalnie i&nbsp;nie rozmawiaj.</span>
+        </p>
+        <p class="note" data-show="breathing" data-why="none" hidden>
+          <span class="en">For your breathing, hold still to the end.</span>
+          <span class="pl">Do pomiaru oddechu nie ruszaj się do końca.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="away" hidden>
-          <span class="en">Your face was out of the red frame for a moment.</span>
-          <span class="pl">Twarz była przez chwilę poza czerwoną ramką.</span>
+          <span class="en">Your face left the red frame for a moment.</span>
+          <span class="pl">Twarz wyszła na chwilę z&nbsp;czerwonej ramki.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="moving" hidden>
-          <span class="en">You are moving too much.</span>
-          <span class="pl">Za dużo się ruszasz.</span>
+          <span class="en">Too much movement.</span>
+          <span class="pl">Za dużo ruchu.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="second" hidden>
           <span class="en">Someone else was in the picture.</span>
@@ -280,20 +300,31 @@
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="device" hidden>
           <span class="en">This device can't keep up. Close other apps.</span>
-          <span class="pl">To urządzenie nie nadąża. Zamknij inne aplikacje.</span>
+          <span class="pl">Urządzenie nie nadąża. Zamknij inne aplikacje.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="unclear" hidden>
-          <span class="en">The pulse is unclear. More light and less movement help.</span>
-          <span class="pl">Puls jest niewyraźny. Pomoże więcej światła i&nbsp;mniej ruchu.</span>
+          <span class="en">The pulse is unclear. More light helps.</span>
+          <span class="pl">Puls jest niewyraźny. Pomoże więcej światła.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="apart" hidden>
-          <span class="en">The two methods disagree by 5 beats or more.</span>
+          <span class="en">The two methods differ by 5&nbsp;beats or more.</span>
           <span class="pl">Obie metody różnią się o&nbsp;co najmniej 5&nbsp;uderzeń.</span>
+        </p>
+        <p class="note" data-show="heart-rate breathing done" data-why="chest" hidden>
+          <span class="en">Breathing: too little of your chest shows.</span>
+          <span class="pl">Oddech: widać za mało klatki piersiowej.</span>
+        </p>
+        <p class="note" data-show="done" data-why="still" hidden>
+          <span class="en">Breathing is unclear. Calm, even breaths help.</span>
+          <span class="pl">Oddech jest niewyraźny. Oddychaj równo.</span>
+        </p>
+        <p class="note" data-show="done" data-why="early" hidden>
+          <span class="en">Breathing needs the whole minute.</span>
+          <span class="pl">Pomiar oddechu trwa całą minutę.</span>
         </p>
       </div>
       <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>
-        <span class="en">Stop</span>
-        <span class="pl">Zatrzymaj</span>
+        Stop
       </button>
       <button class="go" type="button" data-show="done" hidden>
         <span class="en">Measure again</span>
@@ -303,8 +334,8 @@
     <div class="track" aria-hidden="true">
       <span class="fill" data-show="getting-ready heart-rate breathing done" hidden></span>
       <span class="station first">Start</span>
-      <span class="station half"><span class="en">Heart rate</span><span class="pl">Tętno</span><span class="roomy">, 30 s</span></span>
-      <span class="station last"><span class="en">Breathing</span><span class="pl">Oddech</span><span class="roomy">, 60 s</span></span>
+      <span class="station half"><span class="roomy"><span class="en">Heart rate</span><span class="pl">Tętno</span>, </span>30 s</span>
+      <span class="station last"><span class="roomy"><span class="en">Breathing</span><span class="pl">Oddech</span>, </span>60 s</span>
     </div>
   </section>
 

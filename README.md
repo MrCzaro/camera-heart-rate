@@ -3,8 +3,9 @@
 A web page that reads your heart rate from your camera in 30 seconds and your breathing in 60. Everything happens
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
-**Where it stands: step 4 of 8.** The page reads the heart rate in two ways, with a neural network and with a formula,
-and checks whether the reading can be trusted. Breathing comes later.
+**Where it stands: step 6 of 8.** The page reads your heart rate in two ways, with a neural network and with a formula,
+and your breathing from the movement of your chest. It checks whether each number can be trusted, and shows the waves it
+reads them from.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
@@ -35,6 +36,40 @@ is off. That they agree is a good sign but no proof, as both see the same pictur
 The arithmetic is that of the project's own app in Python, and the tests compare the two. One thing is new: when a busy
 computer hands over pictures late, or loses some, the page allows for the time each one was really taken.
 
+## How it reads your breathing
+
+This part is an experiment. It needs no neural network, but a whole minute.
+
+1. The page puts a blue frame around everything below the red one, where your chest should be. If too little of it
+   shows, the page asks you to sit further back. After 8 seconds it begins without it, and reads the heart rate alone.
+2. It makes that part of every picture 160 pixels wide and takes the average over each tenth of a second.
+3. As a chest rises and falls, some spots in the picture get lighter while others get darker. The page looks for the five
+   strongest patterns of such changes in the whole minute and reads the one with the clearest rhythm, from 6 to 42 breaths
+   a minute.
+4. It also measures how far the chest moves up and down, and reads that rhythm too. You see the first number only if its
+   rhythm is clear and the two are within 2 breaths a minute of each other. Otherwise the page says that the breathing is
+   unclear.
+
+The CRVSE project compared the first way with a belt around the chest, on a laboratory's videos of people who sat still:
+in 54 of 56 recordings it was within 2 breaths a minute. That the second way has to agree is a stricter rule of this
+page. With it 46 of those 56 get a number, and all 46 are within 2 breaths of the belt. But the rule was chosen after
+that comparison, so it still has to prove itself on new recordings.
+
+One thing can still fool it: a lamp that slowly gets brighter and darker, at the pace of a breath.
+
+## What the lines show
+
+The waves on the lines are the real ones, a little late.
+
+- **Red** is the pulse wave the network sees, and **pink** below it that of POS. The page reads whole stretches of
+  pictures, so both come about 6 seconds after your heart. The same beat stands in both, one right below the other. The
+  less clear a pulse is, the flatter its wave.
+- **Blue** is your chest as it rises and sinks, about half a second late. It runs at a third of the speed, because a breath
+  takes longer than a beat.
+
+When the camera is off, the lines keep the last seconds. If your device is set to show less movement, they stay flat until
+then.
+
 ## When it gives a rough number, or none
 
 A wrong number is worse than none, so the page checks every reading. It tells you at once what is wrong, while you can
@@ -51,15 +86,29 @@ still put it right.
 | Your device keeps up | it loses more than a tenth of the pictures, or has time for fewer than half of the readings | it loses more than a third, or has time for fewer than 3 readings |
 | The two methods agree | POS is sure of its number too, and it is more than 5 beats away | |
 
-The 30 seconds begin only when your face fits in the picture, with some room around it, and keeps still for a moment.
+Breathing has its own checks, over the whole minute. It does not mind a slower camera, or a phone held upright.
 
-All limits are those of the project's Python app, where they were set on recordings of people at rest. The network can
-take the rhythm of a nodding head for a pulse and be sure of it; that is why movement is checked separately.
+| What it checks | Breathing is rough when | There is no number when |
+|---|---|---|
+| Your chest shows | | less than 8% of the picture's height is left below the red frame |
+| Your face stays in the red frame: 24 looks in 60 seconds | 1 to 4 looks miss it, or a small part of it is outside | 5 looks miss it, or more than half of it is outside |
+| You hold still | | your head moves as much as in the table above |
+| You are alone | someone else's face is at least half as wide as yours | |
+| The camera is fast enough | | it takes fewer than 16 pictures a second |
+| The movement is clear | | the rhythm is not, or the two ways to read it do not agree |
+
+The minute begins only when your face fits in the picture, with some room around it, and keeps still for a moment. If
+breathing can't be read anyway, the camera goes off after the 30 seconds.
+
+All limits but one are those of the project's Python app, where they were set on recordings of people at rest; that the
+two ways to read the breathing must agree is new. The network can take the rhythm of a nodding head for a pulse and be
+sure of it; that is why movement is checked separately.
 
 ## Nothing leaves your device
 
 A rule in `index.html` (its content security policy) has the browser refuse to send or load anything beyond this
-page's own files. The tests try to get past it. The small pictures are kept in memory only while a reading lasts.
+page's own files. The tests try to get past it. The small pictures of your face and chest are kept in memory only while a
+reading lasts.
 
 One of the libraries, MediaPipe, would tell Google once a minute how much it is used, though never send a picture. The
 page stops that too.
@@ -71,8 +120,8 @@ page stops that too.
 
 The page itself needs no packages. `npm install` fetches only Playwright, which drives the browser in the tests. If the
 tests say the browser is missing, run `npx playwright install chromium` once. They never use your camera: the browser
-plays them films of a drawn face with a known pulse, which may also nod, leave or come too near. Some take a reading as
-long as a real one, so give them a minute.
+shows them a drawn person with a known pulse and breath, who may also nod, leave or come too near. Some take a reading as
+long as a real one, so give them a minute or two.
 
 ## What is inside
 
@@ -83,20 +132,27 @@ long as a real one, so give them a minute.
 | `src/page.js` | brings the parts below together |
 | `src/camera.js` | turns the camera on and off, and says why when it can't |
 | `src/reading.js` | one reading, from Start until the camera is off |
+| `src/numbers.js` | what the page may show by now, and why a number is rough or missing |
 | `src/pulse.js` | starts the work in the background and passes on what it finds |
-| `src/reader.js` | does that work: finds the face, cuts it out, asks the network, stretch after stretch |
+| `src/reader.js` | does that work: finds the face, cuts it out, asks the network, stretch after stretch, and watches the chest |
 | `src/network.js` | runs the neural network |
 | `src/background.js` | keeps the work in the background under the page's own rules |
-| `src/face.js` | which part of the picture is read, and how it is made small |
+| `src/face.js`, `src/chest.js` | which parts of the picture are read |
 | `src/heart-rate.js` | from pulse waves to one heart rate, or none |
 | `src/pos.js` | the second method: from the colour of your skin to pulse waves |
+| `src/breathing.js` | from a minute of the chest to one rate of breathing, or none |
 | `src/checks.js` | whether the reading can be trusted, and if not, why |
 | `src/motion.js` | how much the head moves |
-| `src/bandpass.js` | keeps only the rhythms a heart could have |
+| `src/shrink.js` | makes a part of a picture small |
+| `src/shift.js` | how far something has moved from one small picture to another |
+| `src/patterns.js` | the strongest patterns of change |
+| `src/rhythm.js` | how fast the strongest rhythm in a signal is, and how clear |
+| `src/bandpass.js` | keeps only the rhythms a heart or a chest could have |
 | `src/stretches.js` | cuts what was measured into stretches of about 5 seconds |
-| `src/median.js` | the middle one of several numbers |
+| `src/median.js`, `src/average.js` | the middle one of several numbers, their average, and how far they spread |
 | `src/problem.js` | the reasons why a reading can't start or go on |
 | `src/lines.js` | draws the lines from the picture to the numbers |
+| `src/waves.js` | the waves on them, at the pace of life |
 | `src/language.js` | switches between English and Polish |
 | `tools/serve.js` | shows the page on your own computer |
 | `tools/to-onnx.py` | turned the network into a file that browsers can run |

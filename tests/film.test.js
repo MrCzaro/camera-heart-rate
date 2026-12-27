@@ -2,7 +2,7 @@
 // with a known pulse; the real face finder and the real network read it. This takes as long as a real reading.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { address, button, frame, says, start, test, visit, workers } from "./visitor.js";
+import { address, button, frame, says, start, test, tops, visit, workers } from "./visitor.js";
 
 describe("a film in front of the camera", { concurrency: 3 }, () => {
   test("a pulse of 72 gives 72 after 30 seconds, and nothing is sent, stored or left running", async t => {
@@ -22,7 +22,7 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     const said = await says(page), busy = "This device can't keep up. Close other apps."; // other tests are at work as well
     assert.ok(said.includes("Your heart rate is ready. You can stop.") || said.includes(busy), `${said}`);
     await button(page, "Stop").click();
-    await page.getByText("Done. The camera is off.").waitFor();
+    await button(page, "Measure again").waitFor(); // on a busy computer the number may be a rough one
     assert.deepEqual([asked, errors], [[], []]);
     await workers(page, 0);
     assert.deepEqual(await page.evaluate(async () => ({
@@ -48,9 +48,13 @@ describe("a film in front of the camera", { concurrency: 3 }, () => {
     assertShows(await number(page, ".pulse"), 100, share);
     assertShows(await number(page, ".pos"), 100, share);
     await button(page, "Stop").click();
-    await page.getByText("Done. The camera is off.").waitFor();
+    await button(page, "Measure again").waitFor(); // on a busy computer the number may be a rough one
     assertShows(await number(page, ".pulse"), 100, share);
     assertShows(await number(page, ".pos"), 100, share);
+    // With less movement asked for, the lines now show the last seconds of both waves: the same beats, one below the other.
+    const [network, formula] = [await tops(page, "pulse"), await tops(page, "pos")];
+    const apart = network.map(ago => Math.min(...formula.map(other => Math.abs(other - ago))));
+    assert.ok(network.length > 1 && Math.max(...apart) < 0.15, `the network's beats ${network}, those of POS ${formula}`);
   });
 
   test("an empty room gives no number: the page says that it finds no face", async t => {

@@ -2,7 +2,7 @@
 // set on recordings of people at rest. Some leave no number at all, others make it a rough one.
 import { median } from "./median.js";
 
-export const LOOKS = 12; // during a reading the page looks for the face so many times
+export const LOOKS = 12; // the page looks for the face so many times in 30 seconds
 
 /** Whether the area around a face can be read: of its width and of its height, 2% at most may lie outside the picture. */
 export function fits([left, top, right, bottom]) {
@@ -14,32 +14,54 @@ export function fits([left, top, right, bottom]) {
 export const held = (looks, area) => looks.every(([face]) => face && inside(face, area) >= 0.95);
 
 /**
- * Judges a reading by what is known of it so far. `looks` holds the faces that each look found, the largest first; `area`
- * is where the first one should be, `shape` how many times wider than high the picture is, `times` when each picture was
- * taken, in seconds, and `motion` how the head moved, from motionOf. Gives `why`, the reason not to trust the number or
- * null, and whether it is `refused`: then there must be no number.
+ * Judges the heart rate by what is known of the reading so far. `looks` holds the faces that each look found, the largest
+ * first; `area` is where the first one should be, `shape` how many times wider than high the picture is, `times` when each
+ * picture was taken, in seconds, and `motion` how the head moved, from motionOf. Gives `why`, the reason not to trust the
+ * number or null, and whether it is `refused`: then there must be no number.
  */
-export function judge({ looks, area, shape, times, motion: { far, regular } }) {
-  const found = looks.filter(faces => faces.length), missed = looks.length - found.length;
-  const pace = (times.length - 1) / (times.at(-1) - times[0]); // pictures a second
-  // If the usual gap between two is short, the camera is fast, and it is the device that loses some of them.
-  const few = 1 / median(times.slice(1).map((time, i) => time - times[i])) < 27 ? "slow" : "device";
-  const width = ([left, , right]) => right - left;
-  const first = reasons => Object.keys(reasons).find(why => reasons[why]) ?? null; // the most important one comes first
+export function judge({ looks, area, shape, times, motion }) {
+  const { pace, few } = paceOf(times);
+  return verdict({
+    away: gone(looks, area, LOOKS), moving: restless(motion), [few]: pace < 20,
+  }, {
+    away: !held(looks, area), second: crowded(looks), upright: shape < 1.2 || shape > 1.9, [few]: pace < 27, fast: pace > 33,
+  });
+}
 
-  const refused = first({
-    away: missed / LOOKS > 0.2 || found.some(([face]) => inside(face, area) < 0.5),
-    moving: far >= 1.7 || far >= 0.9 && regular >= 0.5,
-    [few]: pace < 20,
+/** Judges the breathing in the same way, which takes the whole minute. There has to be a `chest`, from chestOf, to see it. */
+export function judgeBreathing({ looks, area, chest, times, motion }) {
+  const { pace, few } = paceOf(times);
+  return verdict({
+    chest: !chest, away: gone(looks, area, 2 * LOOKS), moving: restless(motion), [few]: pace < 16,
+  }, {
+    away: !held(looks, area), second: crowded(looks),
   });
-  const rough = first({
-    away: !held(looks, area),
-    second: found.some(([face, other]) => other && width(other) >= 0.5 * width(face)), // smaller ones are far behind
-    upright: shape < 1.2 || shape > 1.9,
-    [few]: pace < 27,
-    fast: pace > 33,
-  });
-  return { refused: refused !== null, why: refused ?? rough };
+}
+
+/** Of the reasons that apply, the first of those that leave no number, or else of those that make it rough. */
+function verdict(refusing, warning) {
+  const first = reasons => Object.keys(reasons).find(why => reasons[why]) ?? null, refused = first(refusing);
+  return { refused: refused !== null, why: refused ?? first(warning) };
+}
+
+/** Whether the face was missed at more than a fifth of all the looks there will be, or was once mostly out of its area. */
+function gone(looks, area, all) {
+  return looks.filter(([face]) => !face).length / all > 0.2 || looks.some(([face]) => face && inside(face, area) < 0.5);
+}
+
+/** Whether there was another face at least half as wide. Smaller ones are far behind. */
+function crowded(looks) {
+  const width = ([left, , right]) => right - left;
+  return looks.some(([face, other]) => other && width(other) >= 0.5 * width(face));
+}
+
+const restless = ({ far, regular }) => far >= 1.7 || far >= 0.9 && regular >= 0.5;
+
+/** How many pictures a second there are, and whose fault it is if they are too few. */
+function paceOf(times) {
+  const usual = median(times.slice(1).map((time, i) => time - times[i])); // seconds from one to the next
+  // If that is short, the camera is fast, and it is the device that loses some of its pictures.
+  return { pace: (times.length - 1) / (times.at(-1) - times[0]), few: 1 / usual < 27 ? "slow" : "device" };
 }
 
 /** The share of a face that lies in the area. */

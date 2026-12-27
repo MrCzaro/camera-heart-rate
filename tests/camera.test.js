@@ -20,15 +20,15 @@ test("Stop turns the camera off and goes back to the start", async t => {
   assert.ok(await page.locator(".shadow").isVisible());
 });
 
-test("after a minute the camera goes off by itself, and the page says so", async t => {
+test("even if the background never gets done, the camera goes off ten seconds after the minute, and the page says so", async t => {
   const page = await visit(t);
   await page.clock.install();
   await start(page);
-  await page.clock.fastForward(59_000);
+  await page.clock.fastForward(69_000);
   assert.equal(await cameraIsOn(page), true);
   await page.clock.fastForward(1_000);
   await button(page, "Measure again").waitFor();
-  assert.match((await says(page))[0], /The camera is off\.$/);
+  assert.deepEqual(await says(page), ["No number this time. The camera is off.", "This device can't keep up. Close other apps."]);
   assert.equal(await cameraIsOn(page), false);
   await start(page);
   assert.equal(await cameraIsOn(page), true);
@@ -55,6 +55,20 @@ test("a camera unplugged in the middle: the page says so and can start again", a
   assert.ok(await button(page, "Try again").isVisible());
   await start(page);
   assert.equal(await page.getByRole("heading", { name: "The camera stopped" }).isVisible(), false);
+});
+
+test("a camera that goes away at once, before its picture runs: the page says so too", async t => {
+  const page = await visit(t);
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = async function () {
+      await play.call(this);
+      window.tracks[0].stop(); // like one that ended while nobody was listening yet
+    };
+  });
+  await button(page, "Start the camera").click();
+  await page.getByRole("heading", { name: "The camera stopped" }).waitFor();
+  assert.ok(await button(page, "Try again").isVisible());
 });
 
 test("a visitor who refuses the camera learns how to allow it, and can then start", async t => {

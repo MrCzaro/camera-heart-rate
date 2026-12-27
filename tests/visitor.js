@@ -9,19 +9,22 @@ import { serve } from "../tools/serve.js";
 
 const server = await serve(0), launched = [];
 export const address = `http://127.0.0.1:${server.address().port}/`;
-let browsers = {}; // one for each film in front of the test camera, and one with the browser's own test picture
+let browsers = {}; // one for each film in front of the test camera
 after(async () => {
   await Promise.all(launched.map(async one => (await one).close()));
   server.close();
 });
 
+/**
+ * The browser with this film in front of its camera. There always is one: Chromium's own test picture can crash the program
+ * that holds the camera, and from then on that browser tells every page that there is no camera.
+ */
 function browserFor(film) {
-  return browsers[film] ??= launch(film && fileURLToPath(new URL(`films/${film}.mjpeg`, import.meta.url)));
+  return browsers[film] ??= launch(fileURLToPath(new URL(`films/${film}.mjpeg`, import.meta.url)));
 }
 
 function launch(film) {
-  const args = ["--use-fake-device-for-media-stream"];
-  if (film) args.push(`--use-file-for-fake-video-capture=${film}`);
+  const args = ["--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${film}`];
   const one = chromium.launch({ channel: "chromium", args });
   launched.push(one);
   return one;
@@ -29,10 +32,10 @@ function launch(film) {
 
 /**
  * Takes the place of src/pulse.js, where the face finder and the network start, so that most tests take no time. It has
- * found the face at once. What it reads and checks after that is up to the test, through `window.pulse`, and
+ * found the face and the chest at once. What it reads and checks after that is up to the test, through `window.pulse`, and
  * `window.giveUp` ends the reading for a reason that problem.js lists.
  */
-const standIn = face => `
+const standIn = places => `
   import { Problem } from "./problem.js";
   export function openPulse() {
     const lost = new AbortController();
@@ -41,16 +44,16 @@ const standIn = face => `
       loaded: Promise.resolve(), lost: lost.signal, close() {},
       watch(pictures, seconds, hear) {
         window.pulse = hear;
-        if (${JSON.stringify(face)}) hear.onFace(${JSON.stringify(face)});
+        if (${JSON.stringify(places.face)}) hear.onFace(${JSON.stringify(places)});
       },
     };
   }`;
 
-/** Takes the place of src/network.js: whatever it is shown, it sees a clear pulse of 72. It may get stuck on the way. */
+/** Takes the place of src/network.js: whatever it is shown, it sees a clear pulse of 72. It may get stuck for 10 seconds. */
 const sees72 = stuck => `
-  const wave = Float32Array.from({ length: 160 }, (_, i) => Math.sin(2 * Math.PI * 72 / 60 * i / 30));
+  const wave = from => Float32Array.from({ length: 160 }, (_, i) => Math.sin(2 * Math.PI * 72 / 60 * (from + i) / 30));
   let count = 0;
-  onmessage = () => setTimeout(() => postMessage(wave), ${stuck} && ++count === 3 ? 20_000 : 0);`;
+  onmessage = () => setTimeout(() => postMessage(wave(80 * count++)), ${stuck} && count === 2 ? 10_000 : 0);`;
 
 /** The pictures of a film in tests/films, each a JPEG file of its own in base64. */
 function picturesOf(name) {
@@ -64,15 +67,19 @@ function picturesOf(name) {
 }
 
 /**
- * Runs in the browser. Has the page read drawn pictures in place of the camera's own, three times faster than life: the
+ * Runs in the browser. Has the page read drawn pictures in place of the camera's own, up to six times faster than life: the
  * face of a film, wherever `place` puts it. For every moment, in seconds, that gives a list of faces, each with its middle
- * from the left and from the top, as shares of the picture, and its size, 1 for that of the film. The camera takes `pace`
- * pictures a second, and after `until` seconds no more. After `turned` seconds the phone it is in is turned on its side.
- * `window.filmed` says how many seconds it has run.
+ * from the left and from the top, as shares of the picture, and its size, 1 for that of the film. So that somebody can do
+ * what the page asks, `place` also gets `since(words)`: how many seconds ago the page first said this, or 0 if it has not.
+ * At the bottom of the picture is a striped jumper, which rises and falls with so many `breaths` a minute. The camera takes
+ * `pace` pictures a second, and after `until` seconds no more. After `turned` seconds the phone it is in is turned on its
+ * side. To save time the pictures have half the usual size. `window.filmed` says how many seconds the camera has run.
  */
-function drawnCamera(film, { width = 640, height = 480, pace = 30, until = 1e9, turned = 1e9 }, place) {
+function drawnCamera(film, settings, place) {
+  let { width = 320, height = 240, breaths = 15, pace = 30, until = 1e9, turned = 1e9 } = settings;
   const pictures = Promise.all(film.map(one => createImageBitmap(new Blob([Uint8Array.fromBase64(one)]))));
-  const paint = new OffscreenCanvas(width, height).getContext("2d");
+  const paint = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true }); // half the time a picture
+  const said = {}; // the moment the page first said some words
   let count = 0, began, before;
   const pull = async controller => {
     const time = window.filmed = count++ / pace, images = await pictures;
@@ -82,13 +89,21 @@ function drawnCamera(film, { width = 640, height = 480, pace = 30, until = 1e9, 
       Object.assign(paint.canvas, { width, height });
     }
     began ??= performance.now();
-    await new Promise(resolve => setTimeout(resolve, began + time * 1000 / 3 - performance.now()));
+    await new Promise(resolve => setTimeout(resolve, began + time * 1000 / 6 - performance.now()));
     paint.fillStyle = "#8d9499"; // the wall of the film
     paint.fillRect(0, 0, width, height);
-    const image = images[Math.round(time * 30) % images.length];
-    for (const [x, y, size] of place(time)) {
+    const image = images[Math.round(time * 30) % images.length], since = words => {
+      if (document.querySelector('[role="status"]').innerText.includes(words)) said[words] ??= time;
+      return time - (said[words] ?? time);
+    };
+    for (const [x, y, size] of place(time, since)) {
       const wide = size * width, high = wide * image.height / image.width;
       paint.drawImage(image, x * width - wide / 2, y * height - high / 2, wide, high);
+    }
+    const lift = 0.003 * Math.sin(2 * Math.PI * breaths / 60 * time); // a calm breath, some way from the camera
+    for (let stripe = 0, y = 0.82 - lift; y < 1; stripe++, y += 0.025) {
+      paint.fillStyle = stripe % 2 ? "#3f5673" : "#c9cfd6";
+      paint.fillRect(0.08 * width, y * height, 0.84 * width, 0.025 * height);
     }
     before?.close(); // by now the background has its own copy
     before = new VideoFrame(paint.canvas, { timestamp: time * 1e6 });
@@ -100,9 +115,8 @@ function drawnCamera(film, { width = 640, height = 480, pace = 30, until = 1e9, 
 }
 
 /**
- * Like node's own test, but a failure counts only if it happens again in a new browser. Now and then the test browser
- * loses its test camera and tells every page that there is none, which says nothing about this page. The first failure
- * is not hidden: it stays in the report as a note.
+ * Like node's own test, but a failure counts only if it happens again in a new browser, because a very busy computer can
+ * spoil a test too. The first failure is not hidden: it stays in the report as a note.
  */
 export function test(name, body) {
   nodeTest(name, async t => {
@@ -120,15 +134,16 @@ export function test(name, body) {
  * Opens the page for one test, as a new visitor who allows the camera. `film` is what the camera sees, one of those in
  * tests/films: the page then reads it with the real face finder and the real network. With a `scene`, the settings and the
  * `place` that drawnCamera takes, the face finder is real, but the network is a stand-in that always sees a pulse of 72;
- * if `stuck`, the third stretch takes it 20 seconds. Without either a stand-in finds the face at `face`, or never if that
- * is null. `refusal` is the error the browser answers with instead of a picture; without permission it is Chromium's own.
- * `browserOptions` are Playwright's.
+ * if `stuck`, the third stretch takes it 10 seconds. Without either a stand-in finds the face at `face`, or never if that
+ * is null, and the chest from `chest` down, or not at all. `refusal` is the error the browser answers with instead of a
+ * picture; without permission it is Chromium's own. `browserOptions` are Playwright's.
  */
 export async function visit(t, options = {}) {
   const {
-    at = "", film = "", scene, stuck = false, face = [0.3, 0.2, 0.7, 0.6], permissions = ["camera"], refusal, ...browserOptions
+    at = "", film = "", scene, stuck = false, face = [0.3, 0.2, 0.7, 0.6], chest = 0.7, permissions = ["camera"], refusal,
+    ...browserOptions
   } = options;
-  const context = await (await browserFor(film)).newContext({ permissions, ...browserOptions });
+  const context = await (await browserFor(film || "empty-room")).newContext({ permissions, ...browserOptions });
   t.after(() => context.close());
   const page = await context.newPage(), replace = (file, body) =>
     page.route(`**/src/${file}`, route => route.fulfill({ contentType: "text/javascript", body }));
@@ -137,7 +152,7 @@ export async function visit(t, options = {}) {
     await page.addInitScript({ content: `(${drawnCamera})(${drawn}, ${place})` });
     await replace("network.js", sees72(stuck));
   } else if (!film) {
-    await replace("pulse.js", standIn(face));
+    await replace("pulse.js", standIn({ face, chest }));
   }
   page.setDefaultTimeout(10_000); // each step takes well under a second, unless the computer is busy
   await page.addInitScript(refusal => {
@@ -164,16 +179,20 @@ export async function workers(page, count) {
   return page.workers();
 }
 
-/** Where the red frame is on the picture: left, top, right and bottom, as shares of it. */
-export const frame = page => page.evaluate(() => {
+/** Where the red frame is on the picture, or the blue one: left, top, right and bottom, as shares of it. */
+export const frame = (page, part = ".face") => page.evaluate(part => {
   const picture = document.querySelector(".picture").getBoundingClientRect();
-  const { left, top, right, bottom } = document.querySelector(".face").getBoundingClientRect();
+  const { left, top, right, bottom } = document.querySelector(part).getBoundingClientRect();
   return [[left, "left", "width"], [top, "top", "height"], [right, "left", "width"], [bottom, "top", "height"]]
     .map(([edge, from, size]) => +((edge - picture[from]) / picture[size]).toFixed(2));
-});
+}, part);
 
 /** What the page says under the picture, line by line. */
-export const says = async page => (await page.getByRole("status").innerText()).split(/\n+/);
+export const says = page => page.locator('[role="status"] p:not(.heard):visible').allInnerTexts();
+
+/** What a screen reader says there, line by line. */
+export const heard = async page => [...(await page.getByRole("status").ariaSnapshot()).matchAll(/- paragraph: "?(.+?)"?$/gm)]
+  .map(([, line]) => line);
 
 /** Has the stand-in read these rates, one after the other, and then say that these were all if `last`. */
 export const read = (page, rates, { clarity = 0.9, last = false } = {}) => page.evaluate(([rates, clarity, last]) => {
@@ -189,11 +208,59 @@ export const readPos = (page, rates, { clarity = 0.9 } = {}) =>
 export const check = (page, why, { refused = false } = {}) =>
   page.evaluate(check => window.pulse.onCheck(check), { refused, why });
 
+/**
+ * Has the stand-in say what it knows of the breathing: the `rate`, whether that is `clear`, the verdict of the checks, and
+ * whether this is its `last` word.
+ */
+export const breathe = (page, news) =>
+  page.evaluate(news => window.pulse.onBreath(news), { refused: false, why: null, clear: true, last: true, ...news });
+
+/** The number in a row, and what the page writes below it. */
+export const row = async (page, name) => [
+  await page.locator(`.${name} b`).innerText(), await page.locator(`.${name} small:visible`).innerText(),
+];
+
+/** Waits until the browser has drawn the page as it is now, lines included: what a visitor would see. */
+export const drawn = page => page.evaluate(() => new Promise(drawn => {
+  requestAnimationFrame(() => requestAnimationFrame(drawn));
+}));
+
+/** Where the highest point of a line's wave is, and how high above the middle of its row; where it is flat, null. */
+export const top = (page, of) => page.evaluate(of => {
+  const [row, corner] = [`.${of} .wave`, ".lines"].map(one => document.querySelector(one).getBoundingClientRect());
+  const middle = (row.top + row.bottom) / 2 - corner.top;
+  const points = [...document.querySelector(`.lines path.${of}`).getAttribute("d").matchAll(/L([\d.]+) ([\d.]+)/g)]
+    .map(([, x, y]) => [+x, middle - y]);
+  const [x, high] = points.reduce((best, one) => one[1] > best[1] ? one : best, [0, 0.5]);
+  return high > 0.5 ? { x, high } : null;
+}, of);
+
+/**
+ * How many seconds ago each top of a line's wave was, the newest first: a pulse travels 58 pixels a second in a window of
+ * this size, and a breath a third of that. The two waves of the pulse set out from the same place, the first that is level.
+ */
+export const tops = (page, of) => drawn(page).then(() => page.evaluate(of => {
+  const [row, corner] = [`.${of} .wave`, ".lines"].map(one => document.querySelector(one).getBoundingClientRect());
+  const middle = (row.top + row.bottom) / 2 - corner.top, line = of => document.querySelector(`.lines path.${of}`).getAttribute("d");
+  const from = Math.min(...(of === "breath" ? [of] : ["pulse", "pos"]).map(one => +/.*H([\d.]+)/.exec(line(one))[1]));
+  const points = [...line(of).matchAll(/L([\d.]+) ([\d.]+)/g)]
+    .map(([, x, y]) => [(x - from) / (of === "breath" ? 58 / 3 : 58), middle - y]);
+  const half = Math.max(...points.map(([, high]) => high)) / 2, tops = [];
+  for (const [ago, high] of points) { // the highest point wherever the wave rises above half its height
+    if (high <= half) continue;
+    const last = tops.at(-1);
+    if (!last || ago - last.until > 0.2) tops.push({ ago, high, until: ago });
+    else Object.assign(last, high > last.high && { ago, high }, { until: ago });
+  }
+  return tops.map(({ ago }) => ago);
+}, of));
+
 /** Has the stand-in give up for this reason. */
 export const giveUp = (page, why) => page.evaluate(why => window.giveUp(why), why);
 
-/** Presses Start and waits until the face has been found, so that the minute runs. */
+/** Presses Start and waits until the face has been found, so that the minute runs. In a short scene it may be over by then. */
 export async function start(page) {
   await page.locator(".go:visible").click();
-  await page.locator('main[data-phase="heart-rate"]').waitFor({ timeout: 30_000 }); // with a film the network loads first
+  const before = ["start", "asking", "getting-ready"].map(phase => `[data-phase="${phase}"]`);
+  await page.locator(`main:not(${before})`).waitFor({ timeout: 30_000 }); // with a film the network loads first
 }

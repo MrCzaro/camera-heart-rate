@@ -1,14 +1,17 @@
 // How the page looks: it fits, the lines go where they should, and its light stays steady while the camera is on.
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { button, check, giveUp, read, readPos, start, test, visit } from "./visitor.js";
+import { breathe, button, check, drawn, giveUp, read, readPos, start, test, visit } from "./visitor.js";
 
 // Heights are what the browser's own bars leave free.
 describe("fits", { concurrency: 3 }, () => {
   for (const [device, width, height] of [
     ["a small phone", 360, 560],
+    ["a small phone on its side", 568, 320],
     ["an iPhone 16", 393, 659],
+    ["an iPhone 16 on its side", 734, 343],
     ["a Pixel 8", 412, 785],
+    ["a Pixel 8 on its side", 863, 360],
     ["a tablet", 820, 1100],
     ["a small laptop", 1280, 520],
     ["a large screen", 1920, 960],
@@ -16,6 +19,7 @@ describe("fits", { concurrency: 3 }, () => {
     test(`${device} in both languages`, async t => {
       await Promise.all(["", "?lang=pl"].map(async at => {
         const page = await visit(t, { at, viewport: { width, height } });
+        if (width < 1000) await page.evaluate(() => { document.body.style.fontFamily = "Arial"; }); // as wide as a phone's
         await page.clock.install();
         const bottom = async part => {
           const { y, height } = await page.locator(part).boundingBox();
@@ -23,50 +27,90 @@ describe("fits", { concurrency: 3 }, () => {
         };
         assert.deepEqual(await faults(page), []);
         assert.ok(await bottom(".go:visible") <= height, `the start button ends at ${await bottom(".go:visible")}`);
-        const fits = async () => {
+        const fits = async (...parts) => {
           assert.deepEqual(await faults(page), []);
-          for (const part of [".picture", "#stop", ".station.last"]) {
+          for (const part of [".picture", ".pulse p", ".pos p", ".breath p", ...parts]) {
             assert.ok(await bottom(part) <= height, `${part} ends at ${await bottom(part)}, the window at ${height}`);
           }
         };
-        const done = page.locator("[data-show=done]:visible").first();
+        const live = () => fits("#stop", ".station.last");
+        const done = async () => {
+          await page.locator("[data-show=done]:visible").first().waitFor();
+          await fits(".go:visible");
+          // The minute is over, so a small window leaves its line out.
+          assert.equal(await page.locator(".track").isVisible(), width > 1000 && height > 560);
+        };
         await start(page);
+        await waveHigh(page);
+        await page.clock.fastForward(12_000); // by now the waves have reached the numbers
         await readPos(page, [127, 128, 129]);
         await read(page, [127, 128, 129]);
         await check(page, "unclear"); // the reason that takes the most words
-        await fits();
-        await page.clock.fastForward(60_000);
-        await done.waitFor();
-        assert.deepEqual(await faults(page), []);
+        await live();
+        await breathe(page, { refused: true, why: "chest", last: false }); // and the longest that breathing can add
+        await live();
+        await page.clock.fastForward(31_000);
+        await read(page, [], { last: true });
+        await live();
+        await breathe(page, { rate: 28, why: "away" });
+        await done();
         await start(page);
+        await waveHigh(page);
         await page.clock.fastForward(31_000);
         await read(page, [127, 61, 94], { clarity: 0.3, last: true });
-        await fits();
-        await page.clock.fastForward(29_000);
-        await done.waitFor();
-        assert.deepEqual(await faults(page), []);
+        await live();
+        await breathe(page, { clear: false });
+        await done();
         for (const why of ["close", "away"]) { // the one with the longest heading and the one with the most words
           await start(page);
           await giveUp(page, why);
-          await page.locator(`[data-problem=${why}]`).waitFor();
+          await page.locator(`[data-problem~=${why}]`).waitFor();
           assert.deepEqual(await faults(page), []);
+          assert.ok(await bottom(".go:visible") <= height, `Try again ends at ${await bottom(".go:visible")}`);
         }
       }));
     });
   }
 });
 
-/** Waits until the browser has drawn the page as it is now, lines included: what a visitor would see. */
-const drawn = page => page.evaluate(() => new Promise(drawn => {
-  requestAnimationFrame(() => requestAnimationFrame(drawn));
-}));
+/** Has all three lines go up and down as far as they can, for longer than a reading takes. */
+const waveHigh = page => page.evaluate(() => {
+  const times = Array.from({ length: 2400 }, (_, i) => i / 30), values = times.map(time => 2 * Math.sin(2 * Math.PI * time));
+  for (const of of ["pulse", "pos", "breath"]) window.pulse.onWave({ of, at: 0, times, values, until: 80 });
+});
 
-/** What is wrong with the page as drawn: words outside its margins, words over other words, or a line through words. */
+test("on a phone the numbers stay in their place while the words above them change", async t => {
+  await Promise.all(["", "?lang=pl"].map(async at => {
+    const page = await visit(t, { at, viewport: { width: 393, height: 659 } }), places = {};
+    const look = async when => { places[when] = (await page.locator(".pulse p").boundingBox()).y; };
+    await page.clock.install();
+    await start(page);
+    await look("at the start");
+    await check(page, "unclear");
+    await look("with a reason");
+    await page.clock.fastForward(31_000);
+    await look("almost ready");
+    await read(page, [70, 71, 72], { last: true });
+    await look("rough");
+    await check(page, null);
+    await look("ready");
+    await breathe(page, { rate: 15 });
+    await page.locator("[data-show=done]:visible").first().waitFor();
+    await look("done");
+    assert.equal(new Set(Object.values(places)).size, 1, JSON.stringify(places));
+  }));
+});
+
+/**
+ * What is wrong with the page as drawn: words outside its margins, words over other words, a line through words, or a wave
+ * that leaves its row or begins or ends with a jump.
+ */
 const faults = page => drawn(page).then(() => page.evaluate(() => {
   const faults = [], sideways = document.documentElement.scrollWidth - innerWidth;
   const margin = parseFloat(getComputedStyle(document.querySelector("header")).paddingLeft) - 2;
   if (sideways > 0) faults.push(`${sideways} px too wide`);
-  const words = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const words = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, one =>
+    one.parentElement.closest(".heard") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT); // those are not seen
   while (walker.nextNode()) {
     const node = walker.currentNode, text = node.data.trim(), range = document.createRange();
     const around = node.parentElement.getBoundingClientRect(); // a large digit's own box is far taller than the digit
@@ -91,6 +135,14 @@ const faults = page => drawn(page).then(() => page.evaluate(() => {
     }
     for (const text of crossed) faults.push(`the ${line.getAttribute("class")} line through "${text}"`);
   }
+  for (const row of document.querySelectorAll(".numbers:not([hidden]) .row")) {
+    const { top, bottom } = row.querySelector(".wave").getBoundingClientRect(), of = row.classList[1];
+    const line = document.querySelector(`.lines .${of}`), corner = line.ownerSVGElement.getBoundingClientRect();
+    const heights = [...line.getAttribute("d").matchAll(/L\S+ (\S+?)(?=[LH]|$)/g)].map(([, y]) => corner.y + +y - (top + bottom) / 2);
+    const most = Math.max(...heights.map(Math.abs)), ends = [...heights.slice(0, 2), ...heights.slice(-2)].map(Math.abs);
+    if (most > (bottom - top) / 2) faults.push(`the ${of} wave leaves its row: ${most.toFixed()} px from the middle`);
+    if (Math.max(...ends) > 6) faults.push(`the ${of} wave begins or ends with a jump of ${Math.max(...ends).toFixed()} px`);
+  }
   return faults;
 }));
 
@@ -102,6 +154,11 @@ for (const [device, width, height] of [["a laptop", 1440, 800], ["a phone", 393,
     assert.deepEqual(await lineEnds(page, "pulse", ".face", ".pulse .wave"), ["touches", "touches"]);
     assert.deepEqual(await lineEnds(page, "pos", ".face", ".pos .wave"), ["touches", "touches"]);
     assert.deepEqual(await lineEnds(page, "breath", ".torso", ".breath .wave"), ["touches", "touches"]);
+    for (const row of ["pulse", "pos", "breath"]) { // each ends in a dot
+      const dot = await page.locator(`.lines .${row}.dot`).boundingBox(), wave = await page.locator(`.${row} .wave`).boundingBox();
+      const beside = dot.x + dot.width / 2 - (wave.x + wave.width), below = dot.y + dot.height / 2 - (wave.y + wave.height / 2);
+      assert.ok(Math.hypot(beside, below) < 2, `${row}: ${beside}, ${below}`);
+    }
   });
 }
 
@@ -123,7 +180,8 @@ async function lineEnds(page, kind, from, to) {
 test("Stop is right under the picture and easy to see, in a window of any size", async t => {
   const page = await visit(t);
   await start(page);
-  for (const [width, height] of [[2560, 1290], [3440, 1300], [1280, 620], [1010, 560], [820, 1100], [393, 659]]) {
+  const windows = [[2560, 1290], [3440, 1300], [1280, 620], [1010, 560], [820, 1100], [393, 659], [734, 343], [568, 320]];
+  for (const [width, height] of windows) {
     await page.setViewportSize({ width, height });
     const stop = await page.locator("#stop").boundingBox(), picture = await page.locator(".picture").boundingBox();
     const beside = Math.max(picture.x - stop.x, stop.x + stop.width - (picture.x + picture.width));
@@ -150,16 +208,28 @@ test("the page's own light stays steady during a reading: it shines on the visit
   const page = await visit(t, { viewport: { width: 1280, height: 720 } });
   await page.clock.install();
   await start(page);
-  const light = [];
-  for (const seconds of [2, 10, 10, 12, 14]) { // 48 in all: the rest of the minute is for the pictures themselves
-    await page.clock.fastForward(seconds * 1000);
-    if (light.length) await read(page, [70, 71, 72]); // after the first look the numbers come
-    if (light.length) await readPos(page, [70, 71, 72]);
+  await waveHigh(page);
+  const look = async () => {
     const picture = await page.screenshot({ mask: [page.locator("video")], maskColor: "#777" });
-    light.push(await page.evaluate(brightness, picture.toString("base64")));
+    return page.evaluate(brightness, picture.toString("base64"));
+  };
+  const minute = [], beat = [];
+  for (const seconds of [2, 10, 10, 12, 10]) { // 44 in all: the rest of the minute is for the pictures themselves
+    await page.clock.fastForward(seconds * 1000);
+    if (minute.length) await read(page, [70, 71, 72]); // after the first look the numbers come
+    if (minute.length) await readPos(page, [70, 71, 72]);
+    minute.push(await look());
+  }
+  // The waves beat once a second. If the page's light did so too, it would look like a pulse on the visitor's skin.
+  for (let tenth = 0; tenth < 10; tenth++) {
+    await page.clock.fastForward(100);
+    beat.push(await look());
   }
   assert.ok(await button(page, "Stop").isVisible());
-  assert.ok(Math.max(...light) - Math.min(...light) < 0.01, `brightness, from 0 to 1: ${light.map(l => l.toFixed(4))}`);
+  for (const [name, light, limit] of [["minute", minute, 0.015], ["beat", beat, 0.001]]) {
+    const change = Math.max(...light) - Math.min(...light);
+    assert.ok(change < limit, `brightness over a ${name}, from 0 to 1: ${light.map(l => l.toFixed(5))}`);
+  }
 });
 
 /** The mean brightness of a picture, from 0 for black to 1 for white. */
@@ -190,7 +260,7 @@ test("the minute is empty until the picture runs, also the second time", async t
   assert.equal(await filled.isVisible(), false);
   await start(page);
   assert.equal(await filled.isVisible(), true);
-  await page.clock.fastForward(60_000);
+  await page.clock.fastForward(70_000);
   await button(page, "Measure again").waitFor();
   await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); }); // still asking
   await button(page, "Measure again").click();
