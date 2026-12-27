@@ -1,6 +1,6 @@
 {
   "name": "camera-heart-rate",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Heart rate from your camera, inside your browser",
   "license": "Apache-2.0",

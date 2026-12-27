@@ -1,32 +1,45 @@
 # Camera heart rate
 
+**Open it: [mrczaro.github.io/camera-heart-rate](https://mrczaro.github.io/camera-heart-rate/)**
+
+[![Lines run from the face and the chest of a grey figure to three numbers: 72 beats, 72 beats and 15 breaths a minute.](preview.png)](https://mrczaro.github.io/camera-heart-rate/)
+
 A web page that reads your heart rate from your camera in 30 seconds and your breathing in 60. Everything happens
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
-**Where it stands: step 7 of 8.** The page reads your heart rate in two ways, with a neural network and with a formula,
-and your breathing from the movement of your chest. It checks whether each number can be trusted, and shows the waves it
-reads them from. It is made for phones too, and is now being tried on them.
+It reads your heart rate in two ways, with a neural network and with a formula, and your breathing from the movement of
+your chest. It checks whether each number can be trusted, and shows the waves it reads them from.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
 
-## Try it
+## Where it works
 
-You need [Node](https://nodejs.org) 24.2 or newer, and Chrome or Edge on a computer.
+On a computer in Chrome or Edge, on Android in Chrome, on an iPhone in Safari, with iOS 18 or newer. So far it has been
+tried in Edge on a Windows computer, on a Pixel 8 and on an iPhone 16. The first visit loads about 14 MB.
 
-    npm start
-
-Then open the address it prints. Only your own computer can reach it.
-
-## On a phone
-
-A phone lets a page use its camera only at a secure address (https), so there the page has to be online. On Android open
-it in Chrome, on an iPhone in Safari, with iOS 18 or newer. Put the phone on its side and lean it against something: the
-network learned from pictures that are wider than high, and a hand is never still. The first visit loads about 36 MB.
+Put a phone on its side and lean it against something: the network learned from pictures that are wider than high, and a
+hand is never still.
 
 To see how a new device copes, add `?report` to the address. Below the numbers the page then writes how many pictures came
 and how many were lost, how long each part of the work took, and what went wrong, if anything did. There is no picture in
 it, and it stays on the page.
+
+## How accurate it is
+
+| Videos of people who sat still | Got a number | Average error |
+|---|---|---|
+| Filmed like those the network learned from, but of other people | 58 of 60 | 0.5 beats a minute |
+| Filmed by another laboratory | 55 of 56 | 3.6 beats a minute for the 54 whose wrist sensor was clear too; 10 of them were more than 5 beats off |
+
+These are readings of 30 seconds, as on this page, taken by the project's Python app. The network's
+[own page](https://huggingface.co/MrCzaro/hr_physnet_v3) says whose videos they are. Its errors, 0.32 and 3.84, are those
+of whole videos, one and three minutes long. The two people of the 60 who got no number both had dark skin.
+
+Live it has hardly been tested: five readings of one person at rest were within 2 beats of a finger oximeter.
+
+The project's Python app still uses this network's predecessor, v2. This one, v3, is closer to the reference, but fell one
+reading short of the rule fixed for replacing v2.
 
 ## How it reads your heart rate
 
@@ -124,7 +137,14 @@ reading lasts.
 One of the libraries, MediaPipe, would tell Google once a minute how much it is used, though never send a picture. The
 page stops that too.
 
-## Test it
+## Run and test it yourself
+
+You need [Node](https://nodejs.org) 24.2 or newer, and Chrome or Edge.
+
+    npm start
+
+Then open the address it prints. Only your own computer can reach it: a phone lets a page use its camera only at a secure
+address (https). For the tests:
 
     npm install
     npm test
@@ -140,6 +160,7 @@ long as a real one, so give them a minute or two.
 |---|---|
 | `index.html` | every word and part of the page, in both languages |
 | `style.css` | how it looks |
+| `preview.png` | the picture above, which a chat also shows with a link to the page |
 | `src/page.js` | brings the parts below together |
 | `src/camera.js` | turns the camera on and off, and says why when it can't |
 | `src/reading.js` | one reading, from Start until the camera is off |
