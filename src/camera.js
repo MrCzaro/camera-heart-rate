@@ -26,9 +26,10 @@ export async function openCamera(video) {
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia(WANTED);
     await Promise.race([video.play(), new Promise((_, giveUp) => setTimeout(giveUp, PICTURE_WITHIN, "no picture"))]);
+    if (!video.srcObject.active) throw new Problem("lost"); // it can go away as soon as this
   } catch (error) {
     turnOff(video);
-    throw new Problem(MEANING[error.name] ?? "busy");
+    throw error instanceof Problem ? error : new Problem(MEANING[error.name] ?? "busy");
   }
   const lost = new AbortController(), [track] = video.srcObject.getVideoTracks();
   track.addEventListener("ended", () => lost.abort(new Problem("lost")));
