@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bandpass } from "../src/bandpass.js";
+import { heartBand } from "../src/bandpass.js";
 import { motionOf, tracker } from "../src/motion.js";
 
 const app = JSON.parse(readFileSync(new URL("app-answers.json", import.meta.url), "utf8"));
 const at = perSecond => (_, i) => 100 + i / perSecond;
 
 test("only the rhythms a heart could have are left of a signal, as in the Python app", () => {
-  const mine = bandpass(Array.from({ length: 200 }, (_, i) => i % 37 % 11));
+  const mine = heartBand(Array.from({ length: 200 }, (_, i) => i % 37 % 11));
   app.filtered.forEach((value, i) => assert.ok(Math.abs(mine[i] - value) < 1e-8, `value ${i}: ${mine[i]}, the app says ${value}`));
 });
 

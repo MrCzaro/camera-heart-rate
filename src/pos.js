@@ -2,7 +2,8 @@
 // nothing. A heartbeat changes the green light from the skin more than the red, while a lamp, a shadow or a movement
 // changes all colours alike, so the right mixture keeps the pulse and little else. The CRVSE project's Python app does
 // it in the same way.
-import { bandpass } from "./bandpass.js";
+import { mean, spread } from "./average.js";
+import { heartBand } from "./bandpass.js";
 import { SMALL } from "./face.js";
 import { rateOf } from "./heart-rate.js";
 import { CLOCK, evenly, stretchesOf } from "./stretches.js";
@@ -19,7 +20,10 @@ export function colourOf(picture) {
   return sums.map(sum => sum / wide ** 2);
 }
 
-/** The rate and the clarity in each stretch, from the colour in each picture and the time it was taken, in seconds. */
+/**
+ * The rate and the clarity in each stretch, from the colour in each picture and the time it was taken, in seconds. The
+ * `wave` of the stretch is turned over, so that it rises with a beat, as that of the network does.
+ */
 export function posOf(colours, times) {
   const [red, green, blue] = evenly([0, 1, 2].map(which => colours.map(colour => colour[which])), times)
     .map(colour => Float64Array.from(colour));
@@ -35,18 +39,5 @@ export function posOf(colours, times) {
     const wide = spread(one);
     if (wide > 1e-12) for (let i = 0; i < MIXED; i++) wave[start + i] += one[i] / wide; // else nothing changes
   }
-  return stretchesOf(bandpass(wave)).map(stretch => rateOf(stretch, CLOCK));
-}
-
-function mean(values) {
-  let sum = 0;
-  for (let i = 0; i < values.length; i++) sum += values[i];
-  return sum / values.length;
-}
-
-function spread(values) {
-  const middle = mean(values);
-  let squares = 0;
-  for (let i = 0; i < values.length; i++) squares += (values[i] - middle) ** 2;
-  return Math.sqrt(squares / values.length);
+  return stretchesOf(heartBand(wave)).map(stretch => ({ ...rateOf(stretch, CLOCK), wave: stretch.map(value => -value) }));
 }

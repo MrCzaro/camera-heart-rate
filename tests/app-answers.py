@@ -16,11 +16,14 @@ import torch
 from app.live_vitals import config
 from app.live_vitals.capture.motion import crop_shifts, motion_verdict
 from app.live_vitals.capture.session import face_verdict, framing_verdict, rate_verdict
+from app.live_vitals.capture.torso import (AGREE_BPM, INDICATIVE_SHARE, TorsoStream, breathing_reading, shift_rate,
+                                           vertical_shift)
 from app.live_vitals.estimators.base import aggregate_windows
 from app.live_vitals.estimators.hr_physnet import HRPhysNetV3
 from app.live_vitals.preprocess.face_box import square_padded_box
 from app.live_vitals.preprocess.frames import crop_resize
 from app.live_vitals.signal.hr import hr_from_bvp
+from app.live_vitals.signal.respiration import torso_rate
 from app.live_vitals.signal.spectral import bandpass, pos, rgb_trace
 
 FRAMES = 160
@@ -80,9 +83,9 @@ looks = [[round(float(v), 4) for v in (.39 + a, .28 + b, .58 + a + c, .62 + b)]
 looks[4] = [.05, .1, .2, .3]  # one look went wrong
 
 # Pictures made by a rule that needs only whole numbers, so that JavaScript paints the same ones.
-def picture(width, height):
+def picture(width, height, number=0):
     y, x, colour = np.mgrid[0:height, 0:width, 0:3]
-    return ((x * 7 + y * 13 + colour * 31 + (x * y >> 3)) & 255).astype(np.uint8)
+    return ((x * 7 + y * 13 + colour * 31 + (x * y >> 3) + number * 29) & 255).astype(np.uint8)
 
 
 pictures = [
@@ -173,6 +176,55 @@ faces = [
     ("nothing but black", np.zeros((320, 3))),
 ]
 
+# Whether a minute can be read for breathing: by the pictures a second, and by where the red frame around the face ends.
+breath_paces = [14, 15, 15.9, 16, 20, 24.3, 30, 35, 60]
+bottoms = [(640, 480, end) for end in (.6, .9, .91, .92, 1, 1.02)] + [(480, 640, .91), (480, 640, .92), (1280, 720, .91)]
+
+# The strip below that frame, averaged over a tenth of a second: a picture's size, where the frame ends, the pictures a second.
+strips = [(640, 480, .8, 30), (1280, 720, .88, 30), (480, 640, .9, 20)]
+
+# Somebody in a patterned jumper: how many breaths a minute, how deep, and what else happens. chest() says what it means.
+chests = [
+    ("fifteen breaths a minute", dict(breaths=15, deep=.4, grain=1)),
+    ("eight slow and shallow ones", dict(breaths=8, deep=.06, grain=2)),
+    ("thirty-one", dict(breaths=31, deep=.3, grain=1)),
+    ("fourteen, while the body sinks", dict(breaths=14, deep=.3, sink=2.5, grain=1)),
+    ("fifteen, just even enough", dict(breaths=15, deep=.4, uneven=1.08, grain=1)),
+    ("fifteen, just too uneven", dict(breaths=15, deep=.4, uneven=1.1, grain=1)),
+    ("thirteen, and a slow sway almost as fast", dict(breaths=13, deep=.1, sway=14.9, aside=.4, grain=1)),
+    ("thirteen, and a sway a little faster", dict(breaths=13, deep=.1, sway=15.1, aside=.4, grain=1)),
+    ("a strong sway, and breaths that can be told from it", dict(breaths=13, deep=.3, sway=22, aside=.6, grain=1)),
+    ("eight very shallow ones, while the body sinks", dict(breaths=8, deep=.02, sink=4.2, grain=1.3)),
+    ("five a minute, too slow to be read", dict(breaths=5, deep=.4, grain=1)),
+    ("a light that swings, and nobody breathes", dict(breaths=14, light=.005, grain=1)),
+    ("only noise", dict(grain=2)),
+    ("a picture that never changes", dict()),
+]
+
+
+def noise(count):
+    """So many values from -1 to 1 in no order, by a rule that JavaScript can follow."""
+    values, seed = [], 1
+    for _ in range(count):
+        seed = seed * 48271 % 2147483647
+        values.append(2 * seed / 2147483647 - 1)
+    return np.array(values)
+
+
+grains = noise(600 * 11 * 41).reshape(600, 11, 41)
+
+
+def chest(breaths=0, deep=0, uneven=0, sink=0, sway=0, aside=0, light=0, grain=0):
+    """A minute of strips, ten a second, 41 pixels wide and 11 high. The jumper moves up and down by `deep` pixels, and if
+    asked sinks, sways `aside` so many times a minute, gets lighter and darker with the breath, or has some grain."""
+    now = np.arange(600)[:, None, None] / 10
+    y, x = np.mgrid[0:11, 0:41]
+    breath = np.sin(2 * np.pi * breaths / 60 * now + uneven * np.sin(2 * np.pi * now / 23))
+    down, right = deep * breath + sink * now / 60, aside * np.sin(2 * np.pi * sway / 60 * now + 1)
+    jumper = 120 + 45 * np.sin(.9 * (x - right) + .4) + 38 * np.sin(.8 * (y - down) + .25 * x)
+    return np.rint((1 + light * breath) * jumper + grain * grains).astype(np.uint8)
+
+
 # A clip for the network: a patterned square whose colours rise and fall with a beat of 25 frames.
 beat = [int(v) for v in np.rint(3 * np.sin(2 * np.pi * np.arange(FRAMES) / 25) + 3)]
 frame, y, x, colour = np.ogrid[0:FRAMES, 0:72, 0:72, 0:3]
@@ -225,6 +277,33 @@ def answer_to_face(name, colours):
                 rates=[one["hr_bpm"] if np.isfinite(one["hr_bpm"]) else None for one in said])
 
 
+def reads_breathing(pace=30, width=640, height=480, bottom=.7):
+    """Whether the app would look for a breath in a minute of such pictures. There is none in them, and then it says so."""
+    stream = TorsoStream()
+    stream.begin([0, 0, 1, bottom], width, height, pace)
+    stream.seen, stream.first_ms, stream.last_ms = round(60 * pace), 0, 60_000
+    return breathing_reading(stream, None)["reasons"][0].startswith("no steady breathing rhythm")
+
+
+def answer_to_strip(width, height, bottom, pace):
+    stream = TorsoStream()
+    stream.begin([0, 0, 1, bottom], width, height, pace)
+    for number in range(stream.block):
+        stream.add(picture(width, height, number)[..., ::-1], 1000 * number / pace)
+    grey = stream.strip()[0].sum(axis=2).astype("<u2")  # red, green and blue together
+    return dict(name=f"{width} by {height}", width=width, height=height, bottom=bottom, pace=pace, top=stream.top / stream.size[1],
+                size=[stream.size[0], stream.rows], strip=base64.b64encode(grey.tobytes()).decode())
+
+
+def answer_to_chest(name, how):
+    seen = chest(**how)
+    said = torso_rate(np.repeat(seen[..., None], 3, axis=3), 0.0, 10.0)
+    second = shift_rate(vertical_shift(seen.astype(float)), 10.0)[0]
+    known = lambda value: round(float(value), 6) if np.isfinite(value) else None
+    return dict(name=name, how=how, rate=known(said.rate_bpm), clarity=known(said.share), second=known(second),
+                clear=bool(said.share >= INDICATIVE_SHARE and abs(said.rate_bpm - second) <= AGREE_BPM))
+
+
 # How far apart the app's page lets PhysNet and POS be before it warns.
 page = (Path(sys.argv[1]) / "app/live_vitals/web/static/capture.js").read_text(encoding="utf-8")
 
@@ -244,6 +323,10 @@ answers = dict(
     ways=[answer_to_way(*one) for one in ways],
     faces=[answer_to_face(*one) for one in faces],
     agree_within=float(re.search(r"AGREEMENT_BPM = ([\d.]+);", page)[1]),
+    breath_paces=[dict(pace=pace, read=reads_breathing(pace)) for pace in breath_paces],
+    bottoms=[dict(width=width, height=height, bottom=end, read=reads_breathing(30, width, height, end)) for width, height, end in bottoms],
+    strips=[answer_to_strip(*one) for one in strips],
+    chests=[answer_to_chest(*one) for one in chests],
     motion_limits=dict(far=config.MOTION_REJECT_PX, far_if_regular=config.MOTION_PERIODIC_PX, regular=config.MOTION_PERIODIC_SHARE),
 )
 text = json.dumps(answers).replace('{"name"', '\n{"name"').replace('], "', '],\n"')

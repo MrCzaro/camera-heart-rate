@@ -27,6 +27,16 @@ test("the changing colour of a face gives the rates that the Python app gives, a
   }
 });
 
+test("the wave rises with every beat, as that of the network does: more blood takes more green from the light", () => {
+  const beat = i => Math.sin(2 * Math.PI * 72 / 60 * i / 30), skin = [168, 118, 96], takes = [0.002, 0.006, 0.003];
+  const colours = Array.from({ length: 400 }, (_, i) => skin.map((colour, c) => colour * (1 - takes[c] * beat(i))));
+  posOf(colours, colours.map(at(30))).forEach(({ wave }, k) => {
+    assert.equal(wave.length, 160);
+    const top = Math.max(...wave);
+    for (let i = 40; i < 120; i++) assert.ok(Math.abs(wave[i] / top - beat(80 * k + i)) < 0.2, `stretch ${k}, value ${i}: ${wave[i] / top}`);
+  });
+});
+
 test("a slow camera, or lost pictures, do not change the rates", () => {
   const { colours } = app.faces.find(({ name }) => name === "a pulse of 72"), times = colours.map(at(30));
   for (const kept of [i => i % 5 !== 2, i => i % 2 || i % 14 === 0]) { // 24 pictures a second, and 17 at uneven times
