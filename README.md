@@ -8,7 +8,8 @@ A web page that reads your heart rate from your camera in 30 seconds and your br
 inside your browser: your video stays on your device and is never saved. In English and Polish.
 
 It reads your heart rate in two ways, with a neural network and with a formula, and your breathing from the movement of
-your chest. It checks whether each number can be trusted, and shows the waves it reads them from.
+your chest. It checks whether each number can be trusted, and shows the waves it reads them from. On a phone it can also
+read the heart rate of somebody else, through the camera on the back.
 
 It comes from the [CRVSE project](https://github.com/MrCzaro/QualityPhys---CRVSE-Project), which trained the neural
 network and measured how well it does. It is a research demo, not a medical device.
@@ -16,7 +17,8 @@ network and measured how well it does. It is a research demo, not a medical devi
 ## Where it works
 
 On a computer in Chrome or Edge, on Android in Chrome, on an iPhone in Safari, with iOS 18 or newer. So far it has been
-tried in Edge on a Windows computer, on a Pixel 8 and on an iPhone 16. The first visit loads about 14 MB.
+tried in Edge on a Windows computer, and with the cameras on both sides of a Pixel 8 and an iPhone 16. The first visit
+loads about 14 MB.
 
 Put a phone on its side and lean it against something: the network learned from pictures that are wider than high, and a
 hand is never still.
@@ -25,6 +27,19 @@ To see how a new device copes, add `?report` to the address. Below the numbers t
 and how many were lost, how long each part of the work took, and what went wrong, if anything did. There is no picture in
 it, and it stays on the page.
 
+## Measuring somebody else
+
+On a phone or a tablet there is a second button, for the camera on the back. You hold the phone, or put it on a stand, and
+see the other person on the screen. Keep their face in the red frame for 30 seconds, and don't talk.
+
+It gives the heart rate only: in a hand a phone sways as slowly as a chest does, so the breathing could not be told from it.
+Ask the person first, and measure adults only: it has been tested on nobody else.
+
+No hand is quite still, so the page follows the face from picture to picture. To see whether that is enough, the 56 videos
+in the second row below were shaken on the computer as by an unsteady hand. 53 of them still got a number, with an average
+error of 3.9 beats a minute. Without following the face only 9 did, and all of these were wrong. Then came real hands:
+8 readings of two people, with a Pixel 8 and an iPhone 16, were all within 1 beat of a finger oximeter.
+
 ## How accurate it is
 
 | Videos of people who sat still | Got a number | Average error |
@@ -32,11 +47,13 @@ it, and it stays on the page.
 | Filmed like those the network learned from, but of other people | 58 of 60 | 0.5 beats a minute |
 | Filmed by another laboratory | 55 of 56 | 3.6 beats a minute for the 54 whose wrist sensor was clear too; 10 of them were more than 5 beats off |
 
-These are readings of 30 seconds, as on this page, taken by the project's Python app. The network's
-[own page](https://huggingface.co/MrCzaro/hr_physnet_v3) says whose videos they are. Its errors, 0.32 and 3.84, are those
-of whole videos, one and three minutes long. The two people of the 60 who got no number both had dark skin.
+These are readings of 30 seconds, as on this page, taken by the project's Python app. That the page also follows the face
+leaves them as they are. The network's [own page](https://huggingface.co/MrCzaro/hr_physnet_v3) says whose videos they
+are. Its errors, 0.32 and 3.84, are those of whole videos, one and three minutes long. The two people of the 60 who got no
+number both had dark skin.
 
-Live it has hardly been tested: five readings of one person at rest were within 2 beats of a finger oximeter.
+Live it has hardly been tested: 21 readings of two people at rest, on a computer and both phones, were all within 2 beats
+of a finger oximeter. Their hearts beat 57 to 74 times a minute; a faster one has not been tried.
 
 The project's Python app still uses this network's predecessor, v2. This one, v3, is closer to the reference, but fell one
 reading short of the rule fixed for replacing v2.
@@ -44,7 +61,9 @@ reading short of the rule fixed for replacing v2.
 ## How it reads your heart rate
 
 1. The camera takes 30 pictures a second. The page finds your face and puts a red frame around it, which then stays put.
-2. It cuts every picture to that frame and makes it 72 pixels wide and high.
+2. It cuts your face out of every picture and makes it 72 pixels wide and high. No head is quite still, and no hand that
+   holds a phone. So the page measures how far the face has moved since the first second, and how much nearer it has come,
+   and cuts there. In the small pictures the face then keeps its place and its size.
 3. The neural network looks at about 5 seconds of these small pictures at a time and draws the pulse wave it sees in
    your skin's colour.
 4. The strongest rhythm in a wave is one reading. In 30 seconds the page takes up to ten and shows the middle one. If
@@ -56,8 +75,9 @@ more than the red, while a lamp or a movement changes all colours alike, so the 
 the pulse. Its rate is then read in the same way. It is there to compare: when both are sure and still differ, something
 is off. That they agree is a good sign but no proof, as both see the same pictures.
 
-The arithmetic is that of the project's own app in Python, and the tests compare the two. One thing is new: when a busy
-computer hands over pictures late, or loses some, the page allows for the time each one was really taken.
+The arithmetic is that of the project's own app in Python, and the tests compare the two. Two things are new: the page
+follows the face, and when a busy computer hands over pictures late, or loses some, it allows for the time each one was
+really taken.
 
 ## How it reads your breathing
 
@@ -101,7 +121,7 @@ still put it right.
 | What it checks | The number is rough when | There is no number when |
 |---|---|---|
 | Your face stays in the red frame: 12 looks in 30 seconds | 1 or 2 looks miss it, or a small part of it is outside | 3 looks miss it, or more than half of it is outside. The reading ends at once |
-| You hold still | | your head goes back and forth, at a pace a heart could have, by about 2% of its size if it does so regularly, or 4% if not. The reading ends after the 30 seconds |
+| You hold still, and so does the phone | | your head goes back and forth in the picture, at a pace a heart could have, by about 2% of its size if it does so regularly, or 4% if not. The reading ends after the 30 seconds |
 | You are alone | someone else's face is at least half as wide as yours | |
 | The camera is fast enough | it takes 20 to 27 pictures a second, or more than 33 | it takes fewer than 20 |
 | The picture is wider than high | it is not, as on a phone held upright | |
@@ -143,8 +163,7 @@ You need [Node](https://nodejs.org) 24.2 or newer, and Chrome or Edge.
 
     npm start
 
-Then open the address it prints. Only your own computer can reach it: a phone lets a page use its camera only at a secure
-address (https). For the tests:
+Then open the address it prints. Only your own computer can reach it. For the tests:
 
     npm install
     npm test
@@ -153,6 +172,14 @@ The page itself needs no packages. `npm install` fetches only Playwright, which 
 tests say the browser is missing, run `npx playwright install chromium` once. They never use your camera: the browser
 shows them a drawn person with a known pulse and breath, who may also nod, leave or come too near. Some take a reading as
 long as a real one, so give them a minute or two.
+
+To try your own copy on a phone in the same Wi-Fi, you need a certificate, because a phone lets a page use its camera only
+at a secure address (https). [mkcert](https://github.com/FiloSottile/mkcert) makes one for the address of your computer.
+Keep it in a folder of its own, outside this one, and name that folder:
+
+    node tools/serve.js path/to/the/folder
+
+Then open the address it prints on the phone. It warns you first, as it doesn't know who made the certificate.
 
 ## What is inside
 
@@ -170,6 +197,7 @@ long as a real one, so give them a minute or two.
 | `src/network.js` | runs the neural network |
 | `src/background.js` | keeps the work in the background under the page's own rules |
 | `src/face.js`, `src/chest.js` | which parts of the picture are read |
+| `src/follow.js` | follows the face, so that it keeps its place and size in the small pictures |
 | `src/heart-rate.js` | from pulse waves to one heart rate, or none |
 | `src/pos.js` | the second method: from the colour of your skin to pulse waves |
 | `src/breathing.js` | from a minute of the chest to one rate of breathing, or none |
@@ -187,7 +215,7 @@ long as a real one, so give them a minute or two.
 | `src/lines.js` | draws the lines from the picture to the numbers |
 | `src/waves.js` | the waves on them, at the pace of life |
 | `src/language.js` | switches between English and Polish |
-| `tools/serve.js` | shows the page on your own computer |
+| `tools/serve.js` | shows the page on your own computer, or on a phone in the same Wi-Fi |
 | `tools/to-onnx.py` | turned the network into a file that browsers can run |
 | `.nojekyll` | has GitHub Pages publish the files just as they are |
 | `tests/` | what the page promises, checked in a real browser and against the project's app in Python |
