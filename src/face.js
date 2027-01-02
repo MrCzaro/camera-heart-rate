@@ -28,12 +28,15 @@ export function areaOf(looks) {
 
 /**
  * Cuts the area out of pictures of this size and makes it small. Gives a function from a picture's pixels, red, green,
- * blue and a fourth value each, to those of the small one, red, green and blue.
+ * blue and a fourth value each, to those of the small one, red, green and blue. It can also cut at another place: so many
+ * small pixels further to the right and down, and an area so many times as large.
  */
 export function cutter([left, top, right, bottom], width, height) {
-  const inside = (from, to, count) => {
-    const first = Math.max(0, Math.trunc(from * count));
-    return shares(first, Math.min(count, Math.trunc(to * count)) - first, SMALL);
+  const inside = (from, to, all) => {
+    const first = Math.max(0, Math.trunc(from * all)), count = Math.min(all, Math.trunc(to * all)) - first;
+    return (further, size) =>
+      shares(first + (further / SMALL + (1 - size) / 2) * count, size * count, SMALL, 0, all - 1);
   };
-  return shrinker(inside(left, right, width), inside(top, bottom, height), width);
+  const across = inside(left, right, width), along = inside(top, bottom, height);
+  return (pixels, [further, down, size] = [0, 0, 1]) => shrinker(across(further, size), along(down, size), width)(pixels);
 }

@@ -26,14 +26,15 @@ export function shrinker(across, down, width) {
 
 /**
  * How `count` pixels in a row, from the `first` one on, become `small` ones, of which the first `skipped` are left out:
- * which one goes into which, and what share of that one it is. `size` is how many small ones there are.
+ * which one goes into which, and what share of that one it is. `size` is how many small ones there are. `first` and `count`
+ * may be fractions. Where the row leaves the picture, beyond its `last` pixel or before pixel 0, that one is taken again.
  */
-export function shares(first, count, small, skipped = 0) {
-  const wide = count / small, from = [], to = [], share = [];
+export function shares(first, count, small, skipped = 0, last = Infinity) {
+  const wide = count / small, whole = Math.floor(first), part = first - whole, from = [], to = [], share = [];
   for (let one = skipped; one < small; one++) {
-    const start = one * wide, end = Math.min(start + wide, count);
+    const start = part + one * wide, end = Math.min(start + wide, part + count);
     for (let pixel = Math.floor(start); pixel < end; pixel++) {
-      from.push(first + pixel);
+      from.push(Math.min(Math.max(whole + pixel, 0), last));
       to.push(one - skipped);
       share.push((Math.min(end, pixel + 1) - Math.max(start, pixel)) / wide);
     }

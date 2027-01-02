@@ -7,10 +7,11 @@ import { listener } from "./breathing.js";
 import { fits, held, isUpright, judge, judgeBreathing, LOOKS } from "./checks.js";
 import { chestOf } from "./chest.js";
 import { areaOf, cutter, placesOf } from "./face.js";
+import { follower } from "./follow.js";
 import { rateOf } from "./heart-rate.js";
 import { motionOf, tracker } from "./motion.js";
 import { colourOf, posOf } from "./pos.js";
-import { camera as cameraIn, stopwatch } from "./report.js";
+import { camera as cameraIn, stopwatch, wayOf } from "./report.js";
 import { CLOCK, drawable, STEP, STRETCH, stretchesIn } from "./stretches.js";
 
 const PICTURE_WITHIN = 2000; // ms: a camera that gives no picture for so long has stopped
@@ -39,8 +40,9 @@ onmessage = async ({ data: { pictures, seconds } }) => {
   // On a page in Safari a camera's track can't become a stream of pictures, so there the track itself is sent.
   const stream = pictures instanceof ReadableStream ? pictures : new MediaStreamTrackProcessor({ track: pictures }).readable;
   const camera = stream.getReader(), next = painter(camera);
-  const { area, chest, width, height } = await settle(next), cut = cutter(area, width, height);
-  const follow = tracker(), breath = chest && listener();
+  const { area, chest, width, height } = await settle(next, seconds.breathing !== null);
+  const follow = follower(cutter(area, width, height));
+  const track = tracker(), breath = chest && listener();
   tell("onFace", { face: area, chest: chest && chest.top });
   const found = performance.now() / 1000, taken = stream === pictures ? "on the page" : "in the background";
 
@@ -66,14 +68,19 @@ onmessage = async ({ data: { pictures, seconds } }) => {
   Promise.resolve(reading).then(() => tell("onLast"));
 
   // The rest is for breathing alone. If that can't be read as things stand, there is nothing to go on for.
-  for (; !breathing.refused && during(seconds.breathing); picture = await advance()) {
+  const readable = breathing && !breathing.refused;
+  for (; readable && during(seconds.breathing); picture = await advance()) {
     if (take(picture).look) say("onBreath", judgeBreathing(seen()));
   }
   camera.cancel(); // nothing more is needed from it
-  const done = watch.start("breathing at the end"), breaths = !breathing.refused && breath.read();
-  done();
+  let breaths;
+  if (readable) {
+    const done = watch.start("breathing at the end");
+    breaths = breath.read();
+    done();
+  }
   report();
-  tell("onBreath", { ...judgeBreathing(seen()), ...breaths, last: true });
+  if (breathing) tell("onBreath", { ...judgeBreathing(seen()), ...breaths, last: true });
 
   /** Waits for the next picture. Its time is counted from the first one of the reading. */
   async function advance() {
@@ -85,9 +92,10 @@ onmessage = async ({ data: { pictures, seconds } }) => {
 
   /** Takes from a picture what both numbers need. Gives the face, made small, and whether it also looked who is there. */
   function take({ image, time }) {
-    const done = watch.start("work on each picture"), face = cut(image.data), strip = chest?.add(image.data, time);
+    const done = watch.start("work on each picture"), { face, place: [x, y, size] } = follow(image.data);
+    const [right, down] = track(face), strip = chest?.add(image.data, time); // what following has left of the movement
     times.push(time);
-    places.push(follow(face));
+    places.push([x + right, y + down, size]);
     if (strip) tell("onWave", { of: "breath", times: [strip.time], values: [breath.add(strip) / RISES], until: strip.time });
     const look = time >= looks.length * seconds.heartRate / LOOKS;
     if (look) looks.push(facesIn(image));
@@ -96,9 +104,11 @@ onmessage = async ({ data: { pictures, seconds } }) => {
     return { face, look };
   }
 
-  /** Tells how the device copes so far. */
+  /** Tells how the device copes so far, and how still it all is. */
   function report() {
-    tell("onReport", { loaded, found, taken, size: `${width} x ${height}`, pictures: cameraIn(times), took: watch.took });
+    const cutOut = Math.round((area[2] - area[0]) * width), motion = motionOf(places, times);
+    const face = { cutOut, way: wayOf(places), motion };
+    tell("onReport", { loaded, found, taken, size: `${width} x ${height}`, pictures: cameraIn(times), face, took: watch.took });
   }
 
   function seen() {
@@ -106,8 +116,8 @@ onmessage = async ({ data: { pictures, seconds } }) => {
   }
 
   function check() {
-    const all = seen();
-    return { heartRate: say("onCheck", judge(all)), breathing: say("onBreath", judgeBreathing(all)) };
+    const all = seen(), heartRate = say("onCheck", judge(all));
+    return { heartRate, breathing: seconds.breathing && say("onBreath", judgeBreathing(all)) };
   }
 
   /** Tells the page a verdict of the checks. A face that has left its area spoils everything. */
@@ -143,9 +153,10 @@ function giveUp(why) {
 
 /**
  * Waits until a face fits in the picture and keeps still for a moment, and at first also until a phone held upright has
- * been turned and the chest shows. Gives the area of the face, the chest, or null for none, and the picture's size.
+ * been turned and, if it is needed, the chest shows. Gives the area of the face, the chest, or null for none, and the
+ * picture's size.
  */
-async function settle(next) {
+async function settle(next, chestNeeded) {
   for (let i = 0, looks = [], start; ; i++) {
     const { image, time } = await next();
     start ??= time;
@@ -159,8 +170,9 @@ async function settle(next) {
       tell("onWait", null);
       looks = [];
     } else if (looks.push(faces) === LOOKS) {
-      const { width, height } = image, area = areaOf(looks.map(([face]) => face)), chest = chestOf(area, width, height);
-      const why = !fits(area) ? "close" : !held(looks, area) ? "moving" : !chest && time - start < CHEST_WITHIN ? "chest" : null;
+      const { width, height } = image, area = areaOf(looks.map(([face]) => face));
+      const chest = chestNeeded ? chestOf(area, width, height) : null, chestWanted = chestNeeded && time - start < CHEST_WITHIN;
+      const why = !fits(area) ? "close" : !held(looks, area) ? "moving" : !chest && chestWanted ? "chest" : null;
       if (!why) return { area, chest, width, height };
       tell("onWait", why);
       looks = [];

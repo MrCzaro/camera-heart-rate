@@ -43,7 +43,7 @@ export function motionOf(places, times) {
 const shade = shader(SMALL, SMALL);
 
 /** The three colours of each pixel together. */
-function greyOf(picture) {
+export function greyOf(picture) {
   const grey = new Float64Array(SMALL ** 2);
   for (let i = 0; i < grey.length; i++) grey[i] = (picture[i * 3] + picture[i * 3 + 1] + picture[i * 3 + 2]) / 3;
   return grey;
