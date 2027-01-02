@@ -1,6 +1,6 @@
 // English first, Polish on request.
 import assert from "node:assert/strict";
-import { button, test, visit } from "./visitor.js";
+import { address, test, visit } from "./visitor.js";
 
 /** Every piece of text a visitor can see. */
 const texts = page => page.evaluate(() => {
@@ -19,8 +19,8 @@ test("opens in English, ready to start", async t => {
   assert.ok(await page.getByRole("button", { name: "Start the camera" }).isVisible());
 });
 
-test("one switch turns every word Polish, and back", async t => {
-  const page = await visit(t);
+for (const phone of [false, true]) test(`one switch turns every word Polish, and back, on a ${phone ? "phone" : "computer"}`, async t => {
+  const page = await visit(t, { hasTouch: phone });
   // Also the words that come up only later: during a reading, or when something goes wrong.
   await page.evaluate(() => document.querySelectorAll("[hidden]").forEach(part => part.removeAttribute("hidden")));
   const english = await texts(page), alone = await page.evaluate(() =>
@@ -29,7 +29,7 @@ test("one switch turns every word Polish, and back", async t => {
   await page.getByRole("button", { name: "Polski" }).click();
   const polish = await texts(page);
   assert.equal(await page.title(), "Tętno z kamery");
-  assert.ok(polish.includes("Włącz kamerę"));
+  assert.ok(polish.includes(phone ? "Zmierz kogoś innego" : "Włącz kamerę"));
   const same = new Set(polish.filter(text => english.includes(text) && /\p{L}{3}/u.test(text))); // numbers and signs may be
   assert.deepEqual([...same], ["PhysNet v3", "POS", "Stop", "Start", "Cezary Tubacki", "CRVSE"]); // names, and two words Polish has too
   await page.getByRole("button", { name: "English" }).click();
@@ -50,4 +50,14 @@ test("a link can open the page in Polish, and nothing is stored to remember it",
   assert.equal(new URL(page.url()).search, "?lang=pl");
   await page.reload();
   assert.equal(await page.getByRole("heading", { level: 1 }).innerText(), "Twój puls widać na twarzy");
+  await page.getByRole("button", { name: "English" }).click();
+  assert.equal(page.url(), address);
+});
+
+test("the switch leaves the rest of the address as it is", async t => {
+  const page = await visit(t, { at: "?report" }), asked = () => [...new URL(page.url()).searchParams.keys()];
+  await page.getByRole("button", { name: "Polski" }).click();
+  assert.deepEqual(asked(), ["report", "lang"]);
+  await page.getByRole("button", { name: "English" }).click();
+  assert.deepEqual(asked(), ["report"]);
 });

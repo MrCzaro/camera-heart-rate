@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { breathe, button, cameraIsOn, check, giveUp, read, readPos, says, start, test, visit } from "./visitor.js";
 
 const REASONS = {
-  away: "Your face left the red frame for a moment.",
+  away: "The face left the red frame for a moment.",
   second: "Someone else was in the picture.",
   upright: "Turn your phone sideways.",
   slow: "The camera is slow. More light helps.",
@@ -72,9 +72,9 @@ test("a device too slow for the network is told so at the end", async t => {
 });
 
 for (const [why, words, heading] of [
-  ["close", "Sit further back, in the middle of the picture.", "Your face is too near the edge"],
+  ["close", "Sit further back, in the middle of the picture.", "The face is too near the edge"],
   ["moving", "Getting ready. Hold still.", "Too much movement"],
-  ["chest", "Sit further back, so your chest shows too.", "Your face is too near the edge"], // it hardly gets so far
+  ["chest", "Sit further back, so your chest shows too.", "The face is too near the edge"], // it hardly gets so far
 ]) {
   test(`a face that can't be read yet: "${words}" After 15 seconds the camera goes off: "${heading}"`, async t => {
     const page = await visit(t, { face: null });
@@ -92,7 +92,7 @@ for (const [why, words, heading] of [
   });
 }
 
-for (const [why, heading] of [["away", "Your face left the red frame"], ["moving", "Too much movement"]]) {
+for (const [why, heading] of [["away", "The face left the red frame"], ["moving", "Too much movement"]]) {
   test(`when breathing could not be read either, the camera goes off at once: "${heading}"`, async t => {
     const page = await visit(t);
     await start(page);

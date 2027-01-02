@@ -39,8 +39,9 @@
 <!-- Parts of the page come and go. data-show lists the phases in which one is shown: start, asking, getting-ready,
      heart-rate, breathing, done, problem. data-pulse does so for the heart rate: none, so-far, final, rough, missing;
      data-pos for that of POS and data-breath for the breathing; data-why for the reasons why one of them is rough or
-     missing, as src/checks.js, src/numbers.js and src/reading.js give them, or none. -->
-<main data-phase="start">
+     missing, as src/checks.js, src/numbers.js and src/reading.js give them, or none; and data-whom for whom the camera
+     looks at: self, the visitor, or other, somebody else in front of the camera on the back of a phone. -->
+<main data-phase="start" data-whom="self">
   <figure class="picture">
     <div class="view">
       <video muted playsinline></video>
@@ -64,8 +65,8 @@
         <span class="en">Your face shows your pulse</span>
         <span class="pl">Twój puls widać na twarzy</span>
       </h1>
-      <p class="en">Each heartbeat changes your skin colour a little. A&nbsp;small neural network reads it from your camera.</p>
-      <p class="pl">Z&nbsp;każdym uderzeniem serca skóra lekko zmienia kolor. Mała sieć neuronowa odczytuje to z&nbsp;kamery.</p>
+      <p class="en how">Each heartbeat changes your skin colour a little. A&nbsp;small neural network reads it from your camera.</p>
+      <p class="pl how">Z&nbsp;każdym uderzeniem serca skóra lekko zmienia kolor. Mała sieć neuronowa odczytuje to z&nbsp;kamery.</p>
       <p class="en">Your video stays on this device and is never saved.</p>
       <p class="pl">Obraz z&nbsp;kamery zostaje na tym urządzeniu i&nbsp;nie jest zapisywany.</p>
       <p class="en phone">Put your phone on its side and lean it against something.</p>
@@ -93,8 +94,14 @@
           <span class="en">No camera found</span>
           <span class="pl">Nie znaleziono kamery</span>
         </h2>
-        <p class="en">Connect one, or open this page on a phone or laptop that has one.</p>
-        <p class="pl">Podłącz ją albo otwórz tę stronę na telefonie lub laptopie z&nbsp;kamerą.</p>
+        <div data-whom="self">
+          <p class="en">Connect one, or open this page on a phone or laptop that has one.</p>
+          <p class="pl">Podłącz ją albo otwórz tę stronę na telefonie lub laptopie z&nbsp;kamerą.</p>
+        </div>
+        <div data-whom="other" hidden>
+          <p class="en">This device has none on its back. You can still measure yourself.</p>
+          <p class="pl">To urządzenie nie ma tylnej kamery. Możesz zmierzyć siebie.</p>
+        </div>
       </div>
       <div data-problem="busy" hidden>
         <h2>
@@ -125,31 +132,43 @@
           <span class="en">The reading stopped</span>
           <span class="pl">Pomiar przerwany</span>
         </h2>
-        <p class="en">The camera turns off when you leave this page. Stay here for the whole minute.</p>
-        <p class="pl">Kamera wyłącza się, gdy opuszczasz tę stronę. Zostań na niej przez całą minutę.</p>
+        <p class="en">The camera turns off when you leave this page. Stay here until the end.</p>
+        <p class="pl">Kamera wyłącza się, gdy opuszczasz tę stronę. Zostań na niej do końca.</p>
       </div>
       <div data-problem="faceless" hidden>
         <h2>
           <span class="en">No face found</span>
           <span class="pl">Nie widzę twarzy</span>
         </h2>
-        <p class="en">Sit facing the camera with light on your face, then try again.</p>
-        <p class="pl">Usiądź przodem do kamery, ze światłem na twarzy, i&nbsp;spróbuj ponownie.</p>
+        <div data-whom="self">
+          <p class="en">Sit facing the camera with light on your face, then try again.</p>
+          <p class="pl">Usiądź przodem do kamery, ze światłem na twarzy, i&nbsp;spróbuj ponownie.</p>
+        </div>
+        <div data-whom="other" hidden>
+          <p class="en">Point the phone at a face with light on it, then try again.</p>
+          <p class="pl">Skieruj telefon na dobrze oświetloną twarz i&nbsp;spróbuj ponownie.</p>
+        </div>
       </div>
       <div data-problem="close chest" hidden>
         <h2>
-          <span class="en">Your face is too near the edge</span>
+          <span class="en">The face is too near the edge</span>
           <span class="pl">Twarz jest za blisko krawędzi</span>
         </h2>
-        <p class="en">Sit further back, in the middle of the picture, and try again.</p>
-        <p class="pl">Usiądź dalej, na środku obrazu, i&nbsp;spróbuj ponownie.</p>
+        <div data-whom="self">
+          <p class="en">Sit further back, in the middle of the picture, and try again.</p>
+          <p class="pl">Usiądź dalej, na środku obrazu, i&nbsp;spróbuj ponownie.</p>
+        </div>
+        <div data-whom="other" hidden>
+          <p class="en">Step back a little, with the face in the middle, and try again.</p>
+          <p class="pl">Cofnij się trochę, z&nbsp;twarzą na środku obrazu, i&nbsp;spróbuj ponownie.</p>
+        </div>
       </div>
       <div data-problem="away" hidden>
         <h2>
-          <span class="en">Your face left the red frame</span>
+          <span class="en">The face left the red frame</span>
           <span class="pl">Twarz wyszła z&nbsp;czerwonej ramki</span>
         </h2>
-        <p class="en">The frame finds your face once, then stays put. Keep your whole face in it, turned to the camera.</p>
+        <p class="en">The frame finds the face once, then stays put. Keep the whole face in it, turned to the camera.</p>
         <p class="pl">Ramka ustawia się raz, na początku. Trzymaj w&nbsp;niej całą twarz, zwróconą do kamery.</p>
       </div>
       <div data-problem="turned" hidden>
@@ -177,10 +196,18 @@
         <p class="pl">Sprawdź połączenie z&nbsp;internetem i&nbsp;spróbuj ponownie.</p>
       </div>
     </div>
-    <button class="go" type="button" data-show="start">
-      <span class="en">Start the camera</span>
-      <span class="pl">Włącz kamerę</span>
+    <button class="go" type="button" value="self" data-show="start">
+      <span class="en"><span class="lone">Start the camera</span><span class="either">Measure myself</span></span>
+      <span class="pl"><span class="lone">Włącz kamerę</span><span class="either">Zmierz siebie</span></span>
     </button>
+    <button class="go either" type="button" value="other" data-show="start">
+      <span class="en">Measure someone else</span>
+      <span class="pl">Zmierz kogoś innego</span>
+    </button>
+    <p class="hint either" data-show="start">
+      <span class="en">Heart rate only. Ask them first. Adults only.</span>
+      <span class="pl">Tylko tętno. Najpierw zapytaj o&nbsp;zgodę. Tylko dorośli.</span>
+    </p>
     <button class="go" type="button" data-show="asking" disabled hidden>
       <span class="en">Waiting for the camera</span>
       <span class="pl">Czekam na kamerę</span>
@@ -188,6 +215,10 @@
     <button class="go" type="button" data-show="problem" hidden>
       <span class="en">Try again</span>
       <span class="pl">Spróbuj ponownie</span>
+    </button>
+    <button class="back either" type="button" data-show="problem" hidden>
+      <span class="en">Back</span>
+      <span class="pl">Wróć</span>
     </button>
   </section>
 
@@ -204,7 +235,7 @@
         <small class="en">POS<span class="roomy" data-pos="none final">, a formula, to compare</span><span data-pos="so-far" hidden>, so far</span><span data-pos="rough" hidden>, rough</span><span data-pos="missing" hidden>, no number</span></small>
         <small class="pl">POS<span class="roomy" data-pos="none final">, wzór, dla porównania</span><span data-pos="so-far" hidden>, na razie</span><span data-pos="rough" hidden>, niepewne</span><span data-pos="missing" hidden>, bez wyniku</span></small></p>
     </div>
-    <div class="row breath">
+    <div class="row breath" data-whom="self">
       <span class="wave"></span>
       <p><b class="none">–</b><span class="unit"><span class="en">breaths a minute</span><span class="pl">oddechów na minutę</span></span>
         <small class="en"><span class="roomy" data-breath="none final">from your chest, </span><span data-breath="none final rough">experimental</span><span data-breath="rough" hidden>, rough</span><span data-breath="missing" hidden>no number</span></small>
@@ -232,9 +263,13 @@
           <span class="en">If your browser asks, choose Allow.</span>
           <span class="pl">Jeśli przeglądarka zapyta, wybierz Zezwól.</span>
         </p>
-        <p data-show="getting-ready" data-why="none" hidden>
+        <p data-show="getting-ready" data-why="none" data-whom="self" hidden>
           <span class="en">Getting ready. Look at the camera.</span>
           <span class="pl">Przygotowuję pomiar. Patrz w&nbsp;kamerę.</span>
+        </p>
+        <p data-show="getting-ready" data-why="none" data-whom="other" hidden>
+          <span class="en">Getting ready. Point the phone at the face.</span>
+          <span class="pl">Przygotowuję pomiar. Skieruj telefon na twarz.</span>
         </p>
         <p data-show="getting-ready" data-why="loading" hidden>
           <span class="en">Still loading.</span>
@@ -244,21 +279,33 @@
           <span class="en">Turn your phone sideways.</span>
           <span class="pl">Obróć telefon poziomo.</span>
         </p>
-        <p data-show="getting-ready" data-why="close" hidden>
+        <p data-show="getting-ready" data-why="close" data-whom="self" hidden>
           <span class="en">Sit further back, in the middle of the picture.</span>
           <span class="pl">Usiądź dalej, na środku obrazu.</span>
+        </p>
+        <p data-show="getting-ready" data-why="close" data-whom="other" hidden>
+          <span class="en">Step back a little, with the face in the middle.</span>
+          <span class="pl">Cofnij się trochę, z&nbsp;twarzą na środku obrazu.</span>
         </p>
         <p data-show="getting-ready" data-why="chest" hidden>
           <span class="en">Sit further back, so your chest shows too.</span>
           <span class="pl">Usiądź dalej, by było widać klatkę piersiową.</span>
         </p>
-        <p data-show="getting-ready" data-why="moving" hidden>
+        <p data-show="getting-ready" data-why="moving" data-whom="self" hidden>
           <span class="en">Getting ready. Hold still.</span>
           <span class="pl">Przygotowuję pomiar. Nie ruszaj się.</span>
         </p>
-        <p data-show="heart-rate" hidden>
+        <p data-show="getting-ready" data-why="moving" data-whom="other" hidden>
+          <span class="en">Getting ready. Hold the phone still.</span>
+          <span class="pl">Przygotowuję pomiar. Nie ruszaj telefonem.</span>
+        </p>
+        <p data-show="heart-rate" data-whom="self" hidden>
           <span class="en">Keep your face in the red frame and hold still.</span>
           <span class="pl">Trzymaj twarz w&nbsp;czerwonej ramce i&nbsp;nie ruszaj się.</span>
+        </p>
+        <p data-show="heart-rate" data-whom="other" hidden>
+          <span class="en">Keep the face in the red frame.</span>
+          <span class="pl">Utrzymuj twarz w&nbsp;czerwonej ramce.</span>
         </p>
         <p data-show="breathing" data-pulse="none so-far" hidden>
           <span class="en">Your heart rate is almost ready.</span>
@@ -305,7 +352,7 @@
           <span class="pl">Jeśli strona się nie obraca, wyłącz blokadę obrotu.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="away" hidden>
-          <span class="en">Your face left the red frame for a moment.</span>
+          <span class="en">The face left the red frame for a moment.</span>
           <span class="pl">Twarz wyszła na chwilę z&nbsp;czerwonej ramki.</span>
         </p>
         <p class="note" data-show="heart-rate breathing done" data-why="moving" hidden>
@@ -352,9 +399,13 @@
           <span class="en">Breathing needs the whole minute.</span>
           <span class="pl">Pomiar oddechu trwa całą minutę.</span>
         </p>
-        <p class="note" data-show="getting-ready heart-rate" data-why="none upright" hidden>
+        <p class="note" data-show="getting-ready heart-rate" data-why="none upright" data-whom="self" hidden>
           <span class="en">Breathe as usual, and don't talk.</span>
           <span class="pl">Oddychaj normalnie i&nbsp;nie rozmawiaj.</span>
+        </p>
+        <p class="note" data-show="getting-ready heart-rate" data-why="none upright" data-whom="other" hidden>
+          <span class="en">Hold the phone with both hands, and don't talk.</span>
+          <span class="pl">Trzymaj telefon oburącz. Nie rozmawiajcie.</span>
         </p>
         <p class="note" data-show="breathing" data-why="none upright" hidden>
           <span class="en">For your breathing, hold still to the end.</span>
@@ -363,6 +414,10 @@
       </div>
       <button class="go" id="stop" type="button" data-show="getting-ready heart-rate breathing" hidden>
         Stop
+      </button>
+      <button class="back either" type="button" data-show="done" hidden>
+        <span class="en">Back</span>
+        <span class="pl">Wróć</span>
       </button>
       <button class="go" type="button" data-show="done" hidden>
         <span class="en">Measure again</span>
@@ -373,7 +428,7 @@
       <span class="fill" data-show="getting-ready heart-rate breathing done" hidden></span>
       <span class="station first">Start</span>
       <span class="station half"><span class="roomy"><span class="en">Heart rate</span><span class="pl">Tętno</span>, </span>30 s</span>
-      <span class="station last"><span class="roomy"><span class="en">Breathing</span><span class="pl">Oddech</span>, </span>60 s</span>
+      <span class="station last" data-whom="self"><span class="roomy"><span class="en">Breathing</span><span class="pl">Oddech</span>, </span>60 s</span>
     </div>
   </section>
 
@@ -389,8 +444,8 @@
   <p class="pl"><b>0,5</b>uderzenia na minutę: średni błąd u&nbsp;58 osób nagranych tak jak te, na których uczyła się sieć.</p>
   <p class="en"><b>3.6</b>beats a minute for 54 people filmed by another laboratory.</p>
   <p class="pl"><b>3,6</b>uderzenia na minutę u&nbsp;54 osób nagranych przez inne laboratorium.</p>
-  <p class="en"><strong>Hardly tested live.</strong> Both errors come from the first 30&nbsp;seconds of recorded videos of people sitting still. Five live readings of one person were within 2&nbsp;beats of a finger oximeter.</p>
-  <p class="pl"><strong>Prawie bez testów na żywo.</strong> Oba błędy policzono na pierwszych 30&nbsp;sekundach nagrań osób siedzących nieruchomo. Pięć pomiarów na żywo u&nbsp;jednej osoby różniło się od pulsoksymetru o&nbsp;najwyżej 2&nbsp;uderzenia.</p>
+  <p class="en"><strong>Hardly tested live.</strong> Both errors come from the first 30&nbsp;seconds of recorded videos of people sitting still. Live, 21&nbsp;readings of two people were all within 2&nbsp;beats of a finger oximeter.</p>
+  <p class="pl"><strong>Prawie bez testów na żywo.</strong> Oba błędy policzono na pierwszych 30&nbsp;sekundach nagrań osób siedzących nieruchomo. Na żywo 21&nbsp;pomiarów u&nbsp;dwóch osób różniło się od pulsoksymetru o&nbsp;najwyżej 2&nbsp;uderzenia.</p>
   <p class="en"><strong>Weaker on darker skin.</strong> Two of 60 people got no number; both had dark skin.</p>
   <p class="pl"><strong>Słabszy przy ciemnej skórze.</strong> Dwie z&nbsp;60 osób nie dostały wyniku, obie miały ciemną skórę.</p>
   <p class="en"><strong>Not a medical device.</strong> Breathing is still an experiment.</p>

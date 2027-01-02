@@ -10,16 +10,23 @@ import { newWaves } from "./waves.js";
 const main = document.querySelector("main"), video = document.querySelector("video");
 const frame = document.querySelector(".face"), chest = document.querySelector(".torso");
 const nothing = { pulse: "none", pos: "none", breath: "none", why: "none" };
-const now = { phase: "start", problem: "", ...nothing }; // what the page shows
+const beginning = { phase: "start", problem: "", whom: "self", ...nothing }, now = { ...beginning }; // what the page shows
 let stop; // ends the reading under way
 let waves = newWaves(); // on the lines
 const reports = new URLSearchParams(location.search).has("report"); // asked for in the address
+
+/** Whom a reading is of: the visitor, or somebody else, whom the camera on the back of a phone looks at. */
+const KINDS = {
+  self: { breathing: true, faceWithin: 15 },
+  other: { breathing: false, faceWithin: 30 }, // the visitor may first put the phone on a stand and walk round it
+};
 
 /** Shows the parts of the page that belong to what has changed and to the rest of `now`, as index.html lists them. */
 function show(news) {
   Object.assign(now, news);
   const { phase, ...listed } = now;
   main.dataset.phase = listed.show = phase;
+  main.dataset.whom = now.whom;
   for (const part of main.querySelectorAll(Object.keys(listed).map(name => `[data-${name}]`))) {
     const fits = ([name, values]) => part.dataset[name]?.split(" ").some(one => values.split(" ").includes(one)) ?? true;
     part.toggleAttribute("hidden", !Object.entries(listed).every(fits));
@@ -43,30 +50,38 @@ function put(row, { rate, rough, final }) {
 
 /** Puts the frames around the parts of the picture that are read, or back to where a face and a chest should be. */
 function putFrames(face, below) {
-  const [left, top, right, bottom] = face ?? [];
-  // The visitor sees the picture as in a mirror, so its left side is on the right.
-  frame.style.inset = face ? [top, left, 1 - bottom, 1 - right].map(share => `${share * 100}%`).join(" ") : "";
+  const [left, top, right, bottom] = face ?? [], other = now.whom === "other";
+  // Visitors see themselves as in a mirror, so there the picture's left side is on the right.
+  const [onTheRight, onTheLeft] = other ? [1 - right, left] : [left, 1 - right];
+  frame.style.inset = face ? [top, onTheRight, 1 - bottom, onTheLeft].map(share => `${share * 100}%`).join(" ") : "";
   chest.style.top = below ? `${below * 100 + 1}%` : ""; // all that is below the red frame, up to the picture's edges
-  chest.hidden = Boolean(face && !below);
+  chest.hidden = other || Boolean(face && !below);
 }
 
-async function start() {
+/** Takes a reading of the visitor or of somebody else, whom KINDS lists. */
+async function start(whom) {
   // A phone would turn its screen off after half a minute without a touch. It can only be asked not to right at the start.
   const awake = navigator.wakeLock?.request("screen").catch(() => null);
   const known = {}; // for the report
   stop = new AbortController();
   waves = newWaves();
   scrollTo(0, 0); // on a small screen the picture may have been scrolled away
-  show({ phase: "asking", ...nothing });
+  show({ phase: "asking", whom, ...nothing });
+  putFrames();
   try {
     await takeReading({
-      openCamera: () => openCamera(video),
+      ...KINDS[whom],
+      async openCamera() {
+        const camera = await openCamera(video, whom === "other");
+        known.camera = camera.name;
+        return camera;
+      },
       openPulse,
       onChange(numbers) {
         const { phase, seconds, face, chest, heartRate, pos, breathing, why } = known.numbers = numbers;
         const news = {
-          phase, pulse: put("pulse", heartRate), pos: put("pos", pos), breath: put("breath", breathing),
-          why: why.join(" ") || "none",
+          phase, pulse: put("pulse", heartRate), pos: put("pos", pos),
+          breath: breathing ? put("breath", breathing) : "none", why: why.join(" ") || "none",
         };
         if (Object.keys(news).some(part => news[part] !== now[part])) show(news);
         putFrames(face, chest);
@@ -80,7 +95,7 @@ async function start() {
   } catch (reason) {
     if (reason instanceof Problem) known.problem = reason;
     else if (!stop.signal.aborted) known.problem = new Problem("unsupported", { cause: reason }); // something is missing
-    show(known.problem ? { phase: "problem", problem: known.problem.why } : { phase: "start" });
+    show(known.problem ? { phase: "problem", problem: known.problem.why } : beginning);
   } finally {
     putFrames();
     main.style.removeProperty("--shape");
@@ -92,7 +107,11 @@ async function start() {
 
 main.addEventListener("click", ({ target }) => {
   if (target.closest("#stop")) stop.abort();
-  else if (target.closest(".go")) start();
+  else if (target.closest(".go")) start(target.closest(".go").value || now.whom); // once more means the same person
+  else if (target.closest(".back")) {
+    show(beginning);
+    putFrames();
+  }
 });
 
 // The picture has the shape of the camera's own, so that all that is read can be seen. That of an upright phone is narrow.

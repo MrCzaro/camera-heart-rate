@@ -139,6 +139,8 @@ describe("on a phone", { concurrency: 3 }, () => {
       /^Mozilla.*Chrome/m, /^window 1280 x 720, 1 pixels a point, \d+ processors, screen kept awake: no$/m,
       /^loaded after \d+\.\d s, face found after \d+\.\d s$/m,
       /^pictures 320 x 240, taken in the background: 1[78]\d\d in (59|60)\.\d s, usually 30\.0 a second, 3 lost, longest gap 0\.10 s$/m,
+      /^camera: .*empty-room\.mjpeg$/m, /^face 1[89]\d pixels wide with its surroundings, made 72; it moved 0\.\d of those usually, /m,
+      /^movement in a heart's rhythms 0\.0\d, regular \d+% of the time$/m,
       /^work on each picture: 1[78]\d\d x \d+\.\d ms, \d+ ms at most$/m, /^each stretch in the network: 10 x /m,
       /^breathing at the end: 1 x /m, /^heart rate 72\.\d, POS 72\.\d, breathing 15\.\d$/m,
     ]) assert.match(report, line);

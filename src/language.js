@@ -13,6 +13,9 @@
   addEventListener("click", event => {
     if (!event.target.closest("#language")) return;
     speak(document.documentElement.lang === "en" ? "pl" : "en");
-    history.replaceState(null, "", document.documentElement.lang === "pl" ? "?lang=pl" : location.pathname);
+    const address = new URL(location);
+    if (document.documentElement.lang === "pl") address.searchParams.set("lang", "pl");
+    else address.searchParams.delete("lang");
+    history.replaceState(null, "", address);
   });
 }

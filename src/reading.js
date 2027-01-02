@@ -3,23 +3,25 @@ import { breathingFrom, heartRateFrom } from "./numbers.js";
 import { Problem } from "./problem.js";
 
 const LONG = 3; // seconds: a page that loads for longer says so
-const FACE_WITHIN = 15; // seconds to find a face in
 const HEART_RATE_AT = 30, BREATHING_AT = 60; // seconds of pictures that each of them needs
 const LATE = 10; // seconds more that a slow device gets to finish its work
 
 /**
- * Takes one reading.
+ * Takes one reading, of the heart rate and, with `breathing`, of that too. A face has to come within `faceWithin` seconds.
  * `openCamera` turns the camera on and gives its `pictures`, `close()` to turn it off, and `lost`, a signal that it went
  * away by itself. `openPulse` starts what reads the pictures in the background, as pulse.js describes.
  * `onChange` hears at every change how things stand: the `phase`, the `seconds` gone, where the `face` and the `chest` are,
- * the `heartRate`, that of `pos`, the second method, and the `breathing`, each as numbers.js describes it, and `why` they
- * are rough or missing, every reason once. `onWave` hears each stretch of a wave and `onReport` how the device copes, as
+ * the `heartRate`, that of `pos`, the second method, and the `breathing`, or null, each as numbers.js describes it, and
+ * `why` they are rough or missing, every reason once. `onWave` hears each stretch of a wave and `onReport` how the device copes, as
  * pulse.js describes them. Aborting `stop` ends the reading. Resolves when all numbers are final, or earlier when there is
  * a heart rate to keep; otherwise rejects with the reason why it ended early.
  */
-export async function takeReading({ openCamera, openPulse, onChange, onWave, onReport, stop }) {
+export async function takeReading({
+  openCamera, openPulse, onChange, onWave, onReport, stop, faceWithin = 15, breathing: withBreathing = true,
+}) {
   const now = { phase: "getting-ready", seconds: 0, face: null, chest: null }, ended = Promise.withResolvers();
   const change = news => { if (!over) onChange(Object.assign(now, news)); };
+  const wanted = { heartRate: HEART_RATE_AT, breathing: withBreathing ? BREATHING_AT : null };
   // What has been heard of the heart rate and of breathing so far.
   const heart = { readings: [], compared: [], refused: false, why: null, last: false };
   let breath = { refused: false, why: null };
@@ -40,14 +42,16 @@ export async function takeReading({ openCamera, openPulse, onChange, onWave, onR
     count(gone => { if (gone >= LONG) change({ why: ["loading"] }); });
     pulse.loaded.then(() => {
       change({ why: [] });
-      count(gone => { if (gone >= FACE_WITHIN) ended.reject(new Problem(now.why[0] ?? "faceless")); });
-      pulse.watch(camera.pictures, { heartRate: HEART_RATE_AT, breathing: BREATHING_AT }, {
+      count(gone => { if (gone >= faceWithin) ended.reject(new Problem(now.why[0] ?? "faceless")); });
+      pulse.watch(camera.pictures, wanted, {
         onWait: why => change({ why: why ? [why] : [] }),
         onFace(places) {
           change({ phase: "heart-rate", ...places, why: [] });
+          const whole = wanted.breathing ?? wanted.heartRate;
           count(gone => {
-            change({ seconds: Math.min(gone, BREATHING_AT), phase: gone < HEART_RATE_AT ? "heart-rate" : "breathing" });
-            if (gone < BREATHING_AT + LATE) return;
+            const phase = withBreathing && gone >= HEART_RATE_AT ? "breathing" : "heart-rate";
+            change({ seconds: Math.min(gone, whole), phase });
+            if (gone < whole + LATE) return;
             heart.last = true;
             endBreathing("device");
           });
@@ -85,9 +89,10 @@ export async function takeReading({ openCamera, openPulse, onChange, onWave, onR
 
   /** Says what the numbers are by now, and ends the reading once all are final. */
   function conclude() {
-    const { why: one, ...numbers } = heartRateFrom(heart), { why: other, breathing } = breathingFrom(breath);
+    const { why: one, ...numbers } = heartRateFrom(heart);
+    const { why: other, breathing } = withBreathing ? breathingFrom(breath) : { why: null, breathing: null };
     change({ ...numbers, breathing, why: [...new Set([one, other])].filter(why => why) });
-    if (now.heartRate.final && breathing.final) ended.resolve();
+    if (now.heartRate.final && (breathing?.final ?? true)) ended.resolve();
   }
 
   /** Counts from 0 again, and tells `each` ten times a second how many seconds have gone. */

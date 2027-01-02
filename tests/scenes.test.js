@@ -35,7 +35,7 @@ describe("in front of the camera", { concurrency: 3 }, () => {
   test("a face that moves out of the red frame ends the reading", async t => {
     const page = await visit(t, { scene: { place: time => [[time < 6 ? 0.5 : 0.84, 0.5, 1]] } });
     await start(page);
-    await heading(page, "Your face left the red frame");
+    await heading(page, "The face left the red frame");
     assert.equal(await cameraIsOn(page), false);
     await workers(page, 0);
   });
@@ -43,17 +43,17 @@ describe("in front of the camera", { concurrency: 3 }, () => {
   test("so does one that is no longer in the picture", async t => {
     const page = await visit(t, { scene: { place: time => time < 6 ? [[0.5, 0.5, 1]] : [] } });
     await start(page);
-    await heading(page, "Your face left the red frame");
+    await heading(page, "The face left the red frame");
   });
 
   test("a face that is partly out for a moment, and gone for another, leaves a rough number, and the page says why", async t => {
     const place = time => time > 16 && time < 18 ? [] : [[time > 6 && time < 9 ? 0.7 : 0.5, 0.5, 1]];
     const page = await visit(t, { scene: { place } });
     await start(page);
-    await saying(page, "Your face left the red frame for a moment.");
+    await saying(page, "The face left the red frame for a moment.");
     await page.locator(".pulse b.rough").waitFor(patiently);
     assert.equal(await page.locator(".pulse b").innerText(), "72");
-    await saying(page, "Your face left the red frame for a moment.");
+    await saying(page, "The face left the red frame for a moment.");
   });
 
   test("a head that nods in time gives no number: the page says so at once, and ends the reading at 30 seconds", async t => {

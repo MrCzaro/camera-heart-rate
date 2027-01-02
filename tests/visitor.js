@@ -211,7 +211,9 @@ export async function visit(t, options = {}) {
     window.tracks = []; // every picture or sound the browser hands to the page
     devices.getUserMedia = async wanted => {
       if (refusal) throw new DOMException("", refusal);
-      const stream = await open(wanted);
+      const { facingMode, ...video } = wanted.video, phone = matchMedia("(pointer: coarse)").matches;
+      window.facing = facingMode; // which way the camera that the page wants looks. The test camera itself doesn't know
+      const stream = await open(phone ? { ...wanted, video } : wanted);
       window.tracks.push(...stream.getTracks());
       return stream;
     };
@@ -318,9 +320,12 @@ export const tops = (page, of) => drawn(page).then(() => page.evaluate(of => {
 /** Has the stand-in give up for this reason. */
 export const giveUp = (page, why) => page.evaluate(why => window.giveUp(why), why);
 
-/** Presses Start and waits until the face has been found, so that the minute runs. In a short scene it may be over by then. */
-export async function start(page) {
-  await page.locator(".go:visible").click();
+/**
+ * Starts a reading, on a phone of `whom` it is asked for, the visitor or somebody else, or the same as before. Waits until the
+ * face has been found, so that the minute runs. In a short scene it may be over by then.
+ */
+export async function start(page, whom = "self") {
+  await page.locator(`.go:visible:is([value="${whom}"], [value=""], :not([value]))`).click();
   const before = ["start", "asking", "getting-ready"].map(phase => `[data-phase="${phase}"]`);
   await page.locator(`main:not(${before})`).waitFor({ timeout: 30_000 }); // with a film the network loads first
 }

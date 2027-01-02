@@ -73,7 +73,7 @@ describe("a minute in front of the camera", { concurrency: 4 }, () => {
   test("a face that leaves after the heart rate is final ends the reading, but the heart rate stays", async t => {
     const page = await wholeReading(t, { place: time => [[time < 38 ? 0.5 : 0.84, 0.5, 1]] });
     assert.deepEqual(await numbers(page), ["72", "–"]);
-    assert.deepEqual(await says(page), ["Done. The camera is off.", "Your face left the red frame for a moment."]);
+    assert.deepEqual(await says(page), ["Done. The camera is off.", "The face left the red frame for a moment."]);
     assert.ok(await page.evaluate(() => window.filmed) < 50);
   });
 

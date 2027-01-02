@@ -18,18 +18,18 @@ function standInPulse() {
   return {
     at_work: true, loaded: loading.promise, lost: broken.signal,
     load: loading.resolve, fail: reason => broken.abort(reason),
-    watch(pictures, seconds, hear) { Object.assign(this, hear); },
+    watch(pictures, seconds, hear) { Object.assign(this, hear, { asked: seconds }); },
     close() { this.at_work = false; },
   };
 }
 
 /** Starts a reading with a clock that the test moves by hand. */
-async function begin(t, { camera = standInCamera(), openCamera = async () => camera } = {}) {
+async function begin(t, { camera = standInCamera(), openCamera = async () => camera, ...kind } = {}) {
   mock.timers.enable({ apis: ["setInterval", "Date"] });
   t.after(() => mock.timers.reset());
   const stop = new AbortController(), seen = [], pulse = standInPulse();
   const reading = takeReading({
-    openCamera, openPulse: () => pulse, stop: stop.signal, onChange: now => seen.push({ ...now }),
+    openCamera, openPulse: () => pulse, stop: stop.signal, onChange: now => seen.push({ ...now }), ...kind,
   });
   const outcome = reading.then(() => "finished", reason => reason);
   await settle();
@@ -38,8 +38,8 @@ async function begin(t, { camera = standInCamera(), openCamera = async () => cam
 }
 
 /** Starts a reading and goes on to where the face has been found, so that the minute begins. */
-async function beginMinute(t) {
-  const reading = await begin(t);
+async function beginMinute(t, kind) {
+  const reading = await begin(t, kind);
   reading.pulse.load();
   await settle();
   reading.pulse.onFace({ face: [0.3, 0.2, 0.7, 0.6], chest: 0.7 });
@@ -529,4 +529,45 @@ test("once a reading is over nothing changes it any more, whatever still comes f
   pulse.fail(new Problem("failed"));
   pulse.onReading({ rate: 90, clarity: 0.9 });
   assert.equal(seen.length, before);
+});
+
+const other = { breathing: false, faceWithin: 30 }; // somebody else, in front of a phone that the visitor holds
+
+test("a reading of the heart rate alone takes 30 seconds, and says nothing of breathing", async t => {
+  const { camera, pulse, seen, outcome, pass } = await beginMinute(t, other);
+  assert.deepEqual(pulse.asked, { heartRate: 30, breathing: null });
+  for (const rate of [70, 71, 72]) pulse.onReading(clear(rate));
+  pass(31);
+  assert.deepEqual([seen.at(-1).phase, seen.at(-1).seconds, camera.on], ["heart-rate", 30, true]); // the last stretch is still read
+  pulse.onLast();
+  assert.equal(await outcome, "finished");
+  assert.deepEqual([seen.at(-1).heartRate, seen.at(-1).why, camera.on], [{ rate: 71, rough: false, final: true }, [], false]);
+  assert.ok(seen.every(({ breathing }) => breathing === null));
+});
+
+test("it also ends on a device that never gets done, ten seconds after the 30, and with Stop, which keeps what is there", async t => {
+  const stuck = await beginMinute(t, other);
+  stuck.pass(39.9);
+  await settle();
+  assert.equal(stuck.camera.on, true);
+  stuck.pass(0.1);
+  assert.equal(await stuck.outcome, "finished");
+  assert.deepEqual(said(stuck), ["none", "", "device", "final"]);
+  mock.timers.reset();
+  const stopped = await beginMinute(t, other);
+  for (const rate of [70, 71, 72]) stopped.pulse.onReading(clear(rate));
+  stopped.stop("stopped");
+  assert.equal(await stopped.outcome, "finished");
+  assert.deepEqual(said(stopped), [71, "", null, "so far"]);
+});
+
+test("whoever starts the camera on the back of a phone has 30 seconds to bring a face in front of it", async t => {
+  const { camera, pulse, outcome, pass } = await begin(t, other);
+  pulse.load();
+  await settle();
+  pass(29.9);
+  await settle();
+  assert.equal(camera.on, true);
+  pass(0.1);
+  assert.equal((await outcome).why, "faceless");
 });

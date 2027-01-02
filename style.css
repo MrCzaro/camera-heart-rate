@@ -30,6 +30,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #stop { background: var(--ink); }
 #stop::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 11px; border-radius: 3px; background: #fff; }
 .go:disabled { background: var(--pale); color: var(--soft); cursor: default; }
+.go[value="other"] { background: none; box-shadow: inset 0 0 0 2px var(--pulse); color: var(--pulse); }
+.back { padding: 10px 14px; background: none; color: var(--soft); text-decoration: underline; text-underline-offset: .2em; }
 
 header { display: flex; justify-content: space-between; align-items: center; padding: 16px var(--edge) 0; }
 header strong { font-weight: 600; }
@@ -42,6 +44,7 @@ header strong { font-weight: 600; }
 main {
   position: relative;
   display: grid;
+  --whole: 60; /* seconds that a reading takes */
   grid-template: "picture side" auto "minute minute" auto / min(46%, (100svh - 250px) * 4 / 3) 1fr;
   padding: 14px var(--edge) 40px;
 }
@@ -49,19 +52,22 @@ main {
 .picture { grid-area: picture; align-self: end; position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: 22px; background: linear-gradient(135deg, #f8f1ec, #e9ddd5); overflow: hidden; }
 .view { position: relative; width: min(100%, 75% * var(--shape, 4 / 3)); aspect-ratio: var(--shape, 4 / 3); } /* the camera's own shape */
 video, .shadow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-video { transform: scaleX(-1); /* like a mirror */ }
+main:not([data-whom="other"]) video { transform: scaleX(-1); /* like a mirror */ }
 .face, .torso { position: absolute; border: 3px solid var(--pulse); border-radius: 14px; }
 .face { inset: 11% 26.25% 25.6%; }
 .torso { inset: 77.5% 2% 2.7%; border-color: var(--breath); }
 
-.intro { grid-area: side; align-self: center; padding-left: 88px; }
+.intro { --in: min(34%, 230px); grid-area: side; align-self: center; padding-left: 88px; }
 .intro :is(h1, h2) { max-width: 12ch; font-size: clamp(36px, min(4.5vw, 9svh), 66px); }
 .intro :is(p, ol) { max-width: 44ch; margin-top: 16px; color: #3d3431; }
 ol { padding-left: 1.5em; }
 li { margin-top: 6px; padding-left: .2em; }
-.intro .go { margin: clamp(18px, 4svh, 40px) 0 0 min(34%, 230px); }
+.intro .go { margin: clamp(18px, 4svh, 40px) 0 0 var(--in); } /* the line comes from the left */
+.intro .back { display: block; margin: 4px 0 0 calc(var(--in) + 14px); }
+.intro .go[value] { display: block; }
+.intro .go[value="other"] { margin-top: 12px; }
 
-.numbers { --big: clamp(84px, min(12.6vw, 30svh - 75px), 190px); grid-area: side; display: grid; grid-template-rows: 1.75fr .95fr 1.2fr; row-gap: clamp(4px, 5svh - 24px, 8px); padding-left: 64px; }
+.numbers { --big: clamp(84px, min(12.6vw, 30svh - 75px), 190px); --third: 1.2fr; grid-area: side; display: grid; grid-template-rows: 1.75fr .95fr var(--third); row-gap: clamp(4px, 5svh - 24px, 8px); padding-left: 64px; }
 .row { display: grid; grid-template-columns: 1fr max(236px, var(--big) * 1.53); align-items: center; column-gap: 22px; } /* room for three digits */
 .wave { height: 100%; }
 .row b { display: block; margin-bottom: 10px; font-weight: 600; font-size: clamp(32px, 14svh - 46px, 46px); line-height: .8; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
@@ -91,7 +97,7 @@ small { color: var(--soft); }
 .note:is([data-why="none"], [data-why="early"]) { font-weight: 400; color: var(--soft); } /* nothing is */
 main:not([data-phase="done"]) .note:not([hidden]) ~ .note { display: none; } /* one at a time while the camera is on */
 .track { position: relative; height: 8px; margin: 18px 9px 34px; border-radius: 9px; background: var(--pale); }
-.fill { position: absolute; inset: 0; background: linear-gradient(to right, var(--pulse) 50%, var(--breath) 50%); clip-path: inset(0 calc(100% - var(--seconds, 0) / 60 * 100%) 0 0 round 9px); }
+.fill { position: absolute; inset: 0; background: linear-gradient(to right, var(--pulse) 50%, var(--breath) 50%); clip-path: inset(0 calc(100% - var(--seconds, 0) / var(--whole) * 100%) 0 0 round 9px); }
 .station { position: absolute; top: 20px; font-size: 15px; color: var(--soft); white-space: nowrap; }
 .station::before { content: ""; position: absolute; top: -26px; width: 20px; height: 20px; border: 5px solid #cfc6c1; border-radius: 50%; background: #fff; }
 .station.first { left: -10px; }
@@ -99,6 +105,15 @@ main:not([data-phase="done"]) .note:not([hidden]) ~ .note { display: none; } /* 
 .station.half::before { left: calc(50% - 10px); }
 .station.last { right: -10px; }
 .station.last::before { right: 0; }
+
+/* Somebody else's reading: only the heart rate, so half a minute, and no blue. */
+[data-whom="other"] {
+  &:is(main) { --whole: 30; }
+  .numbers { --third: 0px; }
+  .fill { background: var(--pulse); }
+  .station.half { left: auto; right: -10px; translate: none; }
+  .station.half::before { left: auto; right: 0; }
+}
 :is([data-phase="heart-rate"], [data-phase="breathing"], [data-phase="done"]) .first::before,
 main:has(.pulse b:is(.final, .rough)) .half::before { border-color: var(--pulse); }
 main:has(.breath b:is(.final, .rough)) .last::before { border-color: var(--breath); }
@@ -142,12 +157,12 @@ footer { grid-column: 1 / -1; font-size: 15px; }
   main { grid-template: "picture" "side" "minute" / 1fr; padding-top: 4px; }
   .picture, .intro, .numbers { margin-left: 44px; padding-left: 0; }
   .picture { width: min(100% - 44px, max(144px, min(36svh, 100svh - 440px)) * 4 / 3); }
-  .intro { margin-top: 16px; }
+  .intro { --in: clamp(0px, 100% - 238px, 44px); margin-top: 16px; } /* room for the widest button */
   .intro :is(h1, h2) { max-width: none; font-size: clamp(31px, 8.6vw, 60px); }
   .intro :is(p, ol) { margin-top: 10px; line-height: 1.42; }
-  .intro .go { margin: 18px 0 0 44px; }
+  .intro .go { margin-top: 18px; }
 
-  .numbers { --big: clamp(64px, 10svh, 100px); grid-template-rows: clamp(96px, 15svh, 150px) clamp(47px, 8svh, 80px) clamp(72px, 12svh, 110px); row-gap: 0; margin-top: 4px; }
+  .numbers { --big: clamp(64px, 10svh, 100px); --third: clamp(72px, 12svh, 110px); grid-template-rows: clamp(96px, 15svh, 150px) clamp(47px, 8svh, 80px) var(--third); row-gap: 0; margin-top: 4px; }
   .row { max-width: 620px; }
   .row.breath b { font-size: clamp(40px, 6.6svh, 64px); }
 
@@ -177,11 +192,11 @@ footer { grid-column: 1 / -1; font-size: 15px; }
   main { grid-template-columns: min(46%, (100svh - 118px) * 4 / 3) 1fr; padding-block: 4px 8px; }
   body:has(#stop:not([hidden])) main { padding-top: 8px; }
   .picture { align-self: center; border-radius: 18px; }
-  .intro { padding-left: 60px; }
+  .intro { --in: clamp(0px, 100% - 222px, 86px); padding-left: 60px; }
   .intro :is(h1, h2) { max-width: none; font-size: clamp(26px, 8svh, 40px); }
   .intro :is(p, ol) { margin-top: 8px; font-size: 15px; line-height: 1.38; }
-  .intro .go { margin: 12px 0 0 clamp(0px, 100% - 200px, 86px); padding: 10px 26px; }
-  .numbers { --big: clamp(40px, 18svh, 100px); grid-template-rows: 1.65fr .85fr 1.3fr; row-gap: 0; padding-left: 30px; }
+  .intro .go { margin-top: 12px; padding: 10px 26px; }
+  .numbers { --big: clamp(40px, 18svh, 100px); --third: 1.3fr; grid-template-rows: 1.65fr .85fr var(--third); row-gap: 0; padding-left: 30px; }
   .row .roomy { display: none; }
   .row.breath b { font-size: clamp(34px, 11svh, 60px); }
   .minute { padding-top: 8px; }
@@ -191,6 +206,28 @@ footer { grid-column: 1 / -1; font-size: 15px; }
 @media (width <= 1000px) {
   .accuracy { grid-template-columns: 1fr; gap: 28px; }
   .accuracy h2 { max-width: none; }
+}
+
+/* A phone or a tablet has a camera on its back as well, so there the visitor can also measure somebody else. */
+@media not (pointer: coarse) { .either { display: none !important; } }
+@media (pointer: coarse) {
+  .lone { display: none; }
+  .intro .hint { margin: 6px 0 0 var(--in); font-size: 14px; color: var(--soft); }
+}
+@media (width <= 1000px) and (aspect-ratio < 4/3) and (pointer: coarse) {
+  main:is([data-phase="start"], [data-phase="asking"]) .picture { width: min(100% - 44px, max(110px, min(36svh, 100svh - 508px)) * 4 / 3); }
+  .intro .go { padding: 11px 26px; }
+  .intro .go[value="other"] { margin-top: 10px; }
+  .intro .hint { margin-left: 0; }
+  main[data-phase="done"] .go { grid-area: 1 / 1; padding-inline: 24px; }
+  main[data-phase="done"] .back { grid-area: 1 / 2; justify-self: start; margin-left: -14px; }
+  @media (height < 600px) { .how { display: none; } }
+}
+@media (height <= 560px) and (aspect-ratio >= 4/3) and (pointer: coarse) {
+  .intro .go { margin-top: 10px; padding: 8px 18px; }
+  .intro .go[value="other"] { margin-top: 8px; }
+  .intro .hint { margin: 4px 0 0; font-size: 13px; }
+  @media (height < 335px) { .how { display: none; } }
 }
 
 @media (prefers-reduced-motion: no-preference) {

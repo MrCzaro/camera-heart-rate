@@ -16,8 +16,8 @@ import { Problem } from "./problem.js";
  * It reads as many `seconds` of pictures as the `heartRate` needs. It tells `hear.onReading` the rate and the clarity of
  * each stretch, or that it had to be `skipped` because the device is slow; `hear.onPos` those that POS finds in all
  * stretches so far; `hear.onCheck` what checks.js makes of all it has seen so far; and `hear.onLast` that there will be no
- * more of these. For the `breathing` it goes on for longer, if there is any use. It tells `hear.onBreath` what checks.js
- * makes of that so far, and with its `last` word also the `rate` and whether it is `clear`.
+ * more of these. For the `breathing`, unless that is null, it goes on for longer, if there is any use. It tells
+ * `hear.onBreath` what checks.js makes of that so far, and with its `last` word also the `rate` and whether it is `clear`.
  *
  * Now and then it tells `hear.onReport` how the device copes, as report.js writes it down.
  *

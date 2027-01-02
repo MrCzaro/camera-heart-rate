@@ -21,25 +21,28 @@ describe("fits", { concurrency: 3 }, () => {
         const phone = width < 1000, page = await visit(t, { at, viewport: { width, height }, isMobile: phone, hasTouch: phone });
         if (phone) await page.evaluate(() => { document.body.style.fontFamily = "Arial"; }); // as wide as a phone's
         await page.clock.install();
-        const bottom = async part => {
-          const { y, height } = await page.locator(part).boundingBox();
-          return y + height;
-        };
-        assert.deepEqual(await faults(page), []);
-        assert.ok(await bottom(".go:visible") <= height, `the start button ends at ${await bottom(".go:visible")}`);
-        const fits = async (...parts) => {
+        const fits = async (...parts) => { // on a phone there may be two of a kind, and both have to
           assert.deepEqual(await faults(page), []);
-          for (const part of [".picture", ".pulse p", ".pos p", ".breath p", ...parts]) {
-            assert.ok(await bottom(part) <= height, `${part} ends at ${await bottom(part)}, the window at ${height}`);
+          for (const part of parts) {
+            const ends = await page.locator(`${part}:visible`).evaluateAll(all => all.map(one => one.getBoundingClientRect().bottom));
+            assert.ok(ends.length && Math.max(...ends) <= height, `${part} ends at ${ends}, the window at ${height}`);
           }
         };
-        const live = () => fits("#stop", ".station.last");
-        const done = async () => {
+        const numbers = [".picture", ".pulse p", ".pos p"];
+        const live = () => fits(...numbers, ".breath p", "#stop", ".station");
+        const done = async (...more) => {
           await page.locator("[data-show=done]:visible").first().waitFor();
-          await fits(".go:visible");
+          await fits(...numbers, ".go", ...more);
           // The minute is over, so a small window leaves its line out.
           assert.equal(await page.locator(".track").isVisible(), width > 1000 && height > 560);
         };
+        const problem = async (why, whom) => {
+          await start(page, whom);
+          await giveUp(page, why);
+          await page.locator(`[data-problem~=${why}]`).waitFor();
+          await fits(".go", ...phone ? [".back"] : []);
+        };
+        await fits(".go", ...phone ? [".hint"] : []);
         await start(page);
         await waveHigh(page);
         await page.clock.fastForward(12_000); // by now the waves have reached the numbers
@@ -53,21 +56,28 @@ describe("fits", { concurrency: 3 }, () => {
         await read(page, [], { last: true });
         await live();
         await breathe(page, { rate: 28, why: "away" });
-        await done();
+        await done(".breath p");
         await start(page);
         await waveHigh(page);
         await page.clock.fastForward(31_000);
         await read(page, [127, 61, 94], { clarity: 0.3, last: true });
         await live();
         await breathe(page, { clear: false });
-        await done();
-        for (const why of ["close", "away"]) { // the one with the longest heading and the one with the most words
-          await start(page);
-          await giveUp(page, why);
-          await page.locator(`[data-problem~=${why}]`).waitFor();
-          assert.deepEqual(await faults(page), []);
-          assert.ok(await bottom(".go:visible") <= height, `Try again ends at ${await bottom(".go:visible")}`);
-        }
+        await done(".breath p");
+        for (const why of ["close", "away"]) await problem(why); // the longest heading, and the most words
+        if (!phone) return;
+        await button(page, at ? "Wróć" : "Back").click();
+        await start(page, "other");
+        await waveHigh(page);
+        await page.clock.fastForward(12_000);
+        await readPos(page, [127, 128, 129]);
+        await read(page, [127, 128, 129]);
+        await fits(...numbers, "#stop", ".station");
+        await check(page, "unclear");
+        await fits(...numbers, "#stop", ".station");
+        await read(page, [], { last: true });
+        await done(".back");
+        for (const why of ["close", "faceless"]) await problem(why, "other");
       }));
     });
   }
@@ -120,6 +130,9 @@ const faults = page => drawn(page).then(() => page.evaluate(() => {
       words.push([text, { left, right, top: Math.max(top, around.top), bottom: Math.min(bottom, around.bottom) }]);
     }
   }
+  for (const button of document.querySelectorAll(".go")) { // its words may fit where its shape does not
+    if (button.getBoundingClientRect().right > document.body.clientWidth - margin) faults.push(`${button.innerText}: too wide`);
+  }
   words.forEach(([text, a], i) => words.slice(i + 1).forEach(([other, b]) => {
     const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left);
     const high = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -135,7 +148,7 @@ const faults = page => drawn(page).then(() => page.evaluate(() => {
     }
     for (const text of crossed) faults.push(`the ${line.getAttribute("class")} line through "${text}"`);
   }
-  for (const row of document.querySelectorAll(".numbers:not([hidden]) .row")) {
+  for (const row of document.querySelectorAll(".numbers:not([hidden]) .row:not([hidden])")) {
     const { top, bottom } = row.querySelector(".wave").getBoundingClientRect(), of = row.classList[1];
     const line = document.querySelector(`.lines .${of}`), corner = line.ownerSVGElement.getBoundingClientRect();
     const heights = [...line.getAttribute("d").matchAll(/L\S+ (\S+?)(?=[LH]|$)/g)].map(([, y]) => corner.y + +y - (top + bottom) / 2);
